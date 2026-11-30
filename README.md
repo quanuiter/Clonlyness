@@ -50,7 +50,7 @@ Xong qua tab **Chat**. Ô **Về bạn** để ghi thêm thông tin (học ở �
 
 ### Clone người khác
 
-Mục **Clone người khác** liệt kê những người từng nhắn với bạn, kèm số lượt họ rep. Ai có từ 800 cặp hỏi-đáp trở lên thì bấm *Clone* được: app học từ tin người đó nhắn với bạn và trong nhóm chung, tạo một notebook riêng, rồi bạn chat với "họ" (bạn đóng vai chính mình). Đổi qua lại giữa các bản sao bằng ô chọn trên thanh trên cùng.
+Cột trái, mục **Clone thêm**, liệt kê những người từng nhắn riêng với bạn, kèm số lần họ trả lời bạn. Ai trả lời bạn từ 800 lần trở lên trong chat riêng thì bấm *Clone* được: app chỉ học từ chat riêng giữa bạn và người đó, tạo một notebook riêng, rồi bạn chat với "họ" (bạn đóng vai chính mình). Mỗi bản sao hiện như một đoạn chat ở cột trái, bấm vào để chat.
 
 Bản sao chỉ giống "người đó khi nói chuyện với bạn", vì bạn không có tin họ nhắn với người khác.
 

@@ -4,191 +4,215 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MessClone</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-/* Design system (ui-ux-pro-max): Minimalism & Swiss Style, Messenger blue + online green */
+/* MessClone: trông như một app nhắn tin thật. Danh sách đoạn chat bên trái, mỗi "người" là một bản sao.
+   Chỉ bong bóng chat được bo tròn (bo theo nhóm như Messenger); khung app phẳng, ngăn bằng đường kẻ mảnh. */
 :root{
-  --primary:#2563EB; --primary-600:#1D4ED8; --secondary:#6366F1; --accent:#059669;
-  --bg:#F8FAFC; --panel:#FFFFFF; --text:#0F172A; --muted:#475569; --subtle:#94A3B8;
-  --line:#E2E8F0; --soft:#F1F5F9; --me:#E9EEF5; --danger:#DC2626; --danger-bg:#FEF2F2;
-  --ok:#059669; --ok-bg:#ECFDF5; --warn-bg:#FFFBEB; --warn:#B45309; --ring:#2563EB;
-  --radius:18px; --r:12px;
-  --sh:0 1px 2px rgba(15,23,42,.06),0 1px 3px rgba(15,23,42,.08);
-}
-@media (prefers-color-scheme: dark){
-  :root{--bg:#0B1120; --panel:#111827; --text:#E5E7EB; --muted:#9CA3AF; --subtle:#6B7280; --line:#1F2937;
-        --soft:#1A2232; --me:#1F2937; --danger:#F87171; --danger-bg:#2A1215; --ok:#34D399; --ok-bg:#0F2A21;
-        --warn-bg:#2A2010; --warn:#FBBF24; --primary:#3B82F6; --primary-600:#2563EB; --ring:#60A5FA;
-        --sh:0 1px 2px rgba(0,0,0,.4)}
+  --blue:#0866FF; --blue-press:#0756D8; --tint:#EBF3FF;
+  --ink:#080809; --ink-2:#65676B; --ink-3:#8A8D91;
+  --line:#E4E6EB; --hover:#F2F2F2; --bubble:#F0F0F0; --wash:#F7F8FA;
+  --green:#31A24C; --sun:#FFD43B; --red:#E41E3F; --red-tint:#FFEBEE; --green-tint:#E7F6EA; --sun-tint:#FFF6D6;
+  --side-w:340px;
 }
 *{box-sizing:border-box}
-html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 Inter,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;-webkit-font-smoothing:antialiased}
-svg.i{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-button,select,summary,[role=button]{cursor:pointer}
-:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:8px}
-header{display:flex;align-items:center;gap:12px;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}
-.logo{font-weight:800;font-size:18px;letter-spacing:-.3px;display:flex;align-items:center;gap:8px}
-.logo .dot{width:28px;height:28px;border-radius:9px;background:linear-gradient(135deg,var(--primary),var(--secondary));display:grid;place-items:center;color:#fff}
-.logo .dot svg{width:16px;height:16px}
-nav{display:flex;gap:4px;margin-left:auto;background:var(--soft);padding:4px;border-radius:999px}
-nav button{border:0;background:none;color:var(--muted);font:inherit;font-size:14px;font-weight:600;padding:7px 16px;border-radius:999px;min-height:36px;transition:background .2s,color .2s}
-nav button.on{background:var(--panel);color:var(--text);box-shadow:var(--sh)}
-main{max-width:760px;margin:0 auto;padding:24px 16px 48px}
-.view{display:none}.view.on{display:block}
-h1{font-size:22px;letter-spacing:-.4px;margin:0 0 4px}
-.lead{color:var(--muted);margin:0 0 20px;font-size:15px}
+html,body{height:100%;margin:0}
+body{background:#fff;color:var(--ink);font:15px/1.4 "Be Vietnam Pro","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+svg.i{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button,select,summary,[role=button]{cursor:pointer;font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.app{display:grid;grid-template-columns:var(--side-w) 1fr;height:100vh}
 
-/* stepper */
-.stepper{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px;list-style:none;padding:0}
-.stepper li button{width:100%;display:flex;align-items:center;gap:10px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;font:inherit;color:var(--text);min-height:56px;transition:border-color .2s,box-shadow .2s}
-.stepper li button:hover{border-color:var(--subtle)}
-.stepper li.cur button{border-color:var(--primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 15%,transparent)}
-.stepper .n{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;background:var(--soft);color:var(--muted);flex:none}
-.stepper li.done .n{background:var(--ok);color:#fff}
-.stepper li.cur .n{background:var(--primary);color:#fff}
-.stepper .t{display:flex;flex-direction:column;min-width:0}
-.stepper .t b{font-size:14px}
-.stepper .t small{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* ---------- cột trái ---------- */
+.side{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:#fff}
+.side-top{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 8px}
+.brand{font-size:24px;font-weight:700;letter-spacing:-.6px}
+.list{flex:1;overflow:auto;padding:4px 8px 8px}
+.sec{font-size:13px;font-weight:600;color:var(--ink-2);padding:14px 8px 6px}
+.sec small{font-weight:400;color:var(--ink-3)}
+.item{display:flex;align-items:center;gap:12px;width:100%;padding:8px;border:0;background:none;border-radius:10px;text-align:left}
+.item:hover{background:var(--hover)}
+.item.on{background:var(--tint)}
+.item .meta{flex:1;min-width:0}
+.item .meta b{display:flex;align-items:center;gap:6px;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .meta small{display:block;color:var(--ink-2);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item.dim{opacity:.55}
+.av{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:18px;color:#fff;flex:none;position:relative;background:var(--c,#5B6B82)}
+.av.sm{width:36px;height:36px;font-size:15px}
+.av.online::after{content:"";position:absolute;right:1px;bottom:1px;width:12px;height:12px;border-radius:50%;background:var(--green);border:2.5px solid #fff}
+.ai{font-size:10.5px;font-weight:700;letter-spacing:.2px;background:var(--sun);color:var(--ink);border-radius:4px;padding:1px 5px;line-height:1.35;flex:none}
+.pill{border:0;background:var(--tint);color:var(--blue);font-weight:600;font-size:13.5px;border-radius:999px;padding:6px 12px;flex:none}
+.pill:hover:not(:disabled){background:#DCEBFF}
+.pill:disabled{background:var(--hover);color:var(--ink-3);cursor:not-allowed}
+.side-empty{padding:8px 10px;color:var(--ink-2);font-size:14px}
+.side-foot{border-top:1px solid var(--line);padding:8px}
+.side-status{padding:8px 10px 2px;font-size:13px}
+.side-status .err{display:block}
 
-.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px;box-shadow:var(--sh)}
-.card h2{margin:0 0 4px;font-size:17px;display:flex;align-items:center;gap:8px;letter-spacing:-.2px}
-.card h2 svg{color:var(--primary)}
-.card > p{margin:4px 0 0;color:var(--muted);font-size:15px}
-.panel{display:none}.panel.on{display:block}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;font-size:15px;font-weight:600;padding:9px 16px;border-radius:10px;min-height:42px;transition:background .2s,border-color .2s,transform .1s}
-.btn:hover:not(:disabled){background:var(--soft)}
-.btn:active:not(:disabled){transform:translateY(1px)}
-.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
-.btn.primary:hover:not(:disabled){background:var(--primary-600)}
-.btn.ghost{border-color:transparent;background:transparent;color:var(--muted)}
-.btn.sm{min-height:34px;padding:5px 12px;font-size:14px}
-.btn:disabled{opacity:.5;cursor:not-allowed}
-.linkbtn{background:none;border:0;color:var(--primary);font:inherit;font-size:14px;font-weight:600;padding:4px 0}
-input[type=text],select,textarea{font:inherit;font-size:15px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:42px}
-input[type=text]{flex:1;min-width:220px}
-textarea{width:100%;min-height:150px;resize:vertical;font-family:ui-monospace,Consolas,monospace;font-size:13.5px}
+/* ---------- khung phải ---------- */
+.pane{display:flex;flex-direction:column;min-width:0;min-height:0}
+.view{display:none;flex:1;flex-direction:column;min-height:0}
+.view.on{display:flex}
+.head{display:flex;align-items:center;gap:10px;padding:8px 16px;min-height:64px;border-bottom:1px solid var(--line);box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.head .who{min-width:0;flex:1}
+.head .who b{display:flex;align-items:center;gap:6px;font-size:16px;font-weight:600}
+.head .who small{display:block;color:var(--ink-2);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.head h2{margin:0;font-size:18px;font-weight:700;flex:1}
+.back{display:none;border:0;background:none;color:var(--blue);padding:6px;border-radius:50%}
+.tool{border:0;background:none;color:var(--blue);width:36px;height:36px;border-radius:50%;display:grid;place-items:center}
+.tool:hover{background:var(--hover)}
+.seg{display:flex;background:var(--hover);border-radius:8px;padding:2px}
+.seg button{border:0;background:none;font-size:13px;font-weight:600;color:var(--ink-2);padding:5px 10px;border-radius:6px}
+.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+#quota{font-size:12.5px;color:var(--ink-3);white-space:nowrap}
+.optbox .seg.in-menu{display:none;margin-bottom:12px}
+.optbox .seg.in-menu button{flex:1}
 
-/* dropzone */
-.drop{margin-top:16px;border:2px dashed var(--line);border-radius:14px;padding:28px 16px;text-align:center;background:var(--soft);transition:border-color .2s,background .2s}
-.drop.over{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 8%,var(--panel))}
-.drop .big{width:44px;height:44px;border-radius:12px;background:var(--panel);display:grid;place-items:center;margin:0 auto 10px;color:var(--primary);box-shadow:var(--sh)}
-.drop .big svg{width:22px;height:22px}
-.drop b{display:block;font-size:16px}
-.drop small{color:var(--muted);font-size:14px}
-.drop .row{justify-content:center}
-.files{list-style:none;padding:0;margin:14px 0 0;display:flex;flex-direction:column;gap:6px}
-.files li{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--panel)}
-.files li .fi{width:32px;height:32px;border-radius:8px;background:var(--soft);display:grid;place-items:center;color:var(--muted);flex:none}
-.files li .fn{flex:1;min-width:0}
-.files li .fn b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
-.files li .fn small{font-size:12.5px;color:var(--muted)}
-.files li .fn small.bad{color:var(--danger)}
-.files li .fn small.good{color:var(--ok)}
-.iconbtn{border:0;background:none;color:var(--muted);width:34px;height:34px;border-radius:8px;display:grid;place-items:center}
-.iconbtn:hover{background:var(--soft);color:var(--text)}
-.note{display:flex;gap:10px;align-items:flex-start;border-radius:10px;padding:10px 12px;font-size:14px;margin-top:12px}
-.note svg{margin-top:2px}
-.note.ok{background:var(--ok-bg);color:var(--ok)}
-.note.bad{background:var(--danger-bg);color:var(--danger)}
-.note.warn{background:var(--warn-bg);color:var(--warn)}
-.note.info{background:var(--soft);color:var(--muted)}
-.note b{color:inherit}
-.help{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
-.help summary{color:var(--muted);font-weight:600;font-size:14px;list-style:none;display:flex;align-items:center;gap:6px}
-.help summary::-webkit-details-marker{display:none}
-.help ol{margin:10px 0 0;padding-left:20px;color:var(--muted);font-size:14px}
-.help li{margin:4px 0}
-
-/* progress */
-.prog{margin-top:16px;display:none}
-.prog.on{display:block}
-.prog .top{display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px}
-.prog .top span:first-child{font-weight:600;display:flex;align-items:center;gap:8px}
-.prog .top span:last-child{color:var(--muted);font-variant-numeric:tabular-nums}
-.bar{height:8px;border-radius:99px;background:var(--soft);overflow:hidden}
-.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--primary),var(--secondary));border-radius:99px;transition:width .4s ease}
-.bar.indet i{width:35%;animation:indet 1.3s ease-in-out infinite}
-@keyframes indet{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
-.spin{animation:spin 1s linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
-.log{background:var(--soft);border-radius:10px;padding:10px 12px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;max-height:150px;overflow:auto;white-space:pre-wrap;margin-top:8px;color:var(--muted)}
-.prog details summary{font-size:13px;color:var(--muted);margin-top:8px;font-weight:600}
-.err{color:var(--danger);font-size:14px;font-weight:600}
-.err:empty{display:none}
-
-/* summary tiles */
-.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
-.tile{background:var(--soft);border-radius:12px;padding:12px}
-.tile b{display:block;font-size:22px;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
-.tile small{color:var(--muted);font-size:13px}
-.who-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;font-size:15px}
-.acct{display:inline-flex;align-items:center;gap:8px;background:var(--ok-bg);color:var(--ok);border-radius:999px;padding:6px 12px;font-weight:600;font-size:14px}
-
-/* people */
-.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;margin-top:14px;max-height:360px;overflow:auto;padding:2px}
-.person{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--panel)}
-.person .pa{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,color-mix(in srgb,var(--primary) 20%,var(--panel)),color-mix(in srgb,var(--secondary) 25%,var(--panel)));display:grid;place-items:center;font-weight:700;flex:none;color:var(--primary)}
-.person .pi{flex:1;min-width:0}
-.person .pi b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14.5px}
-.person .pi small{color:var(--muted);font-size:12.5px}
-.person.off{opacity:.5}
-.locked{color:var(--muted);font-size:14px;margin-top:10px;display:flex;align-items:center;gap:8px}
-#profSel{font-weight:600;font-size:14px;min-height:36px;padding:5px 10px}
-details.more summary{cursor:pointer;color:var(--muted);font-weight:600;font-size:14px;margin-top:12px}
-pre.persona{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:10px;font-size:13px;max-height:320px;overflow:auto}
-dialog{border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--text);max-width:520px;padding:22px}
-dialog::backdrop{background:rgba(15,23,42,.5)}
-dialog h3{margin:0 0 8px}
-dialog p,dialog li{color:var(--muted);font-size:14.5px}
-dialog label{display:flex;gap:10px;align-items:flex-start;margin:14px 0;font-size:14.5px}
-dialog input[type=checkbox]{width:18px;height:18px;margin-top:2px;flex:none}
-
-/* chat */
-#chat{display:none;flex-direction:column;height:calc(100vh - 57px)}
-#chat.on{display:flex}
-.chat-head{display:flex;align-items:center;gap:12px;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
-.avatar{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,var(--primary),var(--secondary));color:#fff;display:grid;place-items:center;font-weight:800;position:relative;flex:none}
-.avatar::after{content:"";position:absolute;right:0;bottom:0;width:11px;height:11px;border-radius:50%;background:var(--accent);border:2px solid var(--panel)}
-.chat-head .who{min-width:0}
-.chat-head .who b{display:block}
-.chat-head .who small{color:var(--muted);font-size:12.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chat-head .right{margin-left:auto;display:flex;gap:8px;align-items:center;color:var(--muted);font-size:13px}
-#msgs{flex:1;overflow:auto;padding:18px max(16px,calc(50% - 400px));display:flex;flex-direction:column;gap:3px}
-.b{max-width:70%;padding:8px 13px;border-radius:var(--radius);word-wrap:break-word;white-space:pre-wrap;animation:pop .15s ease-out;position:relative}
-.b.user{align-self:flex-end;background:linear-gradient(135deg,var(--primary),var(--secondary));color:#fff}
-.b.me{align-self:flex-start;background:var(--me)}
-.gap{height:10px}
-.sys{align-self:center;color:var(--muted);font-size:13px;margin:10px 0;text-align:center}
-.sys.e{color:var(--danger)}
-.typing{align-self:flex-start;background:var(--me);border-radius:var(--radius);padding:12px 14px;display:flex;gap:4px}
-.typing i{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:blink 1.2s infinite}
+/* tin nhắn */
+#msgs{flex:1;overflow:auto;padding:16px max(16px,calc(50% - 380px)) 8px;display:flex;flex-direction:column}
+.intro{margin:auto 0 18px;text-align:center;padding-top:24px}
+.intro .av{width:72px;height:72px;font-size:28px;margin:0 auto 10px}
+.intro b{display:flex;justify-content:center;align-items:center;gap:6px;font-size:18px}
+.intro p{color:var(--ink-2);font-size:13.5px;margin:4px auto 0;max-width:340px}
+.time{align-self:center;font-size:12px;color:var(--ink-3);margin:14px 0 8px;font-weight:500}
+.b{max-width:min(70%,520px);padding:8px 12px;border-radius:18px;white-space:pre-wrap;word-wrap:break-word;position:relative;margin-top:2px;font-size:15px;line-height:1.35}
+.b.user{align-self:flex-end;background:var(--blue);color:#fff}
+.b.me{align-self:flex-start;background:var(--bubble);margin-left:36px}
+/* bo theo nhóm: tin liền nhau dính vào nhau ở phía người gửi */
+.b.user.more{border-bottom-right-radius:4px}
+.b.user.cont{border-top-right-radius:4px}
+.b.me.more{border-bottom-left-radius:4px}
+.b.me.cont{border-top-left-radius:4px}
+/* avatar chỉ ở tin cuối của nhóm */
+.b.me.tail::before,.typing.tail::before{content:attr(data-i);position:absolute;left:-36px;bottom:0;width:28px;height:28px;border-radius:50%;background:var(--c,#5B6B82);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
+.b.me.tail:has(+ .typing.tail)::before,.b.me.tail:has(+ .seen + .typing.tail)::before{display:none}  /* đang gõ thì avatar chuyển xuống dấu đang gõ */
+.gap{height:8px;flex:none}
+.sys{align-self:center;color:var(--ink-2);font-size:13px;margin:10px 0;text-align:center}
+.sys.e{color:var(--red)}
+.typing{align-self:flex-start;background:var(--bubble);border-radius:18px;padding:11px 13px;display:flex;gap:4px;margin:2px 0 0 36px;position:relative}
+.typing i{width:7px;height:7px;border-radius:50%;background:var(--ink-3);animation:blink 1.3s infinite}
 .typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
-@keyframes blink{0%,60%,100%{opacity:.3}30%{opacity:1}}
-@keyframes pop{from{transform:scale(.96);opacity:0}to{transform:none;opacity:1}}
-.typing.user-typing{align-self:flex-end;background:linear-gradient(135deg,var(--primary),var(--secondary))}
+@keyframes blink{0%,60%,100%{opacity:.35;transform:none}30%{opacity:1;transform:translateY(-2px)}}
+.typing.user-typing{align-self:flex-end;background:var(--blue);margin-left:0}
 .typing.user-typing i{background:#fff}
-.seen{align-self:flex-end;font-size:11.5px;color:var(--muted);margin:2px 4px 0}
-.b.has-react{margin-bottom:12px}
-.react{position:absolute;bottom:-12px;left:-8px;background:var(--panel);border:1px solid var(--line);border-radius:999px;font-size:12px;line-height:1;padding:3px 4px}
-.b.unsent{background:transparent!important;border:1px solid var(--line);color:var(--muted);font-style:italic}
+.seen{align-self:flex-end;width:14px;height:14px;border-radius:50%;background:var(--c,#5B6B82);color:#fff;font-size:8px;font-weight:700;display:grid;place-items:center;margin:3px 2px 0}
+.seen::before{content:attr(data-i)}
+.b.has-react{margin-bottom:14px}
+.react{position:absolute;bottom:-14px;left:-6px;background:#fff;border-radius:999px;font-size:13px;line-height:1;padding:3px 4px;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.b.unsent{background:#fff!important;border:1px solid var(--line);color:var(--ink-3);font-style:italic}
 .opts{position:relative}
 .opts summary{list-style:none}
 .opts summary::-webkit-details-marker{display:none}
-.optbox{position:absolute;right:0;top:calc(100% + 6px);z-index:5;width:290px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;box-shadow:0 10px 30px rgba(15,23,42,.18);color:var(--text)}
+.optbox{position:absolute;right:0;top:calc(100% + 6px);z-index:5;width:300px;background:#fff;border-radius:10px;padding:14px;box-shadow:0 12px 28px rgba(0,0,0,.2),0 2px 4px rgba(0,0,0,.1)}
 .optbox label{display:flex;gap:10px;align-items:center;margin-bottom:10px;font-size:14px}
-.optbox small{color:var(--muted);font-size:12.5px;line-height:1.45;display:block}
-#mode{min-height:36px;padding:5px 10px;font-size:14px}
-.composer{display:flex;gap:8px;padding:12px max(16px,calc(50% - 400px));background:var(--panel);border-top:1px solid var(--line)}
-.composer textarea{scrollbar-width:none;min-height:44px;height:44px;max-height:140px;border-radius:22px;padding:10px 16px;font-family:inherit;font-size:15px;resize:none;background:var(--soft);border-color:transparent}
-.composer button{border:0;background:var(--primary);color:#fff;border-radius:50%;width:44px;height:44px;flex:none;display:grid;place-items:center;transition:background .2s}
-.composer button:hover{background:var(--primary-600)}
-.empty{margin:auto;text-align:center;color:var(--muted)}
-@media (max-width:600px){
-  .b{max-width:85%} header{padding:10px 12px} nav button{padding:7px 12px}
-  #quota{display:none} .chat-head{padding:10px 12px;gap:8px}
-  .stepper{grid-template-columns:1fr 1fr 1fr;gap:6px} .stepper .t small{display:none} .stepper li button{padding:8px;gap:6px}
-  .tiles{grid-template-columns:1fr 1fr 1fr} .tile b{font-size:18px}
+.optbox p{color:var(--ink-2);font-size:12.5px;line-height:1.45;margin:4px 0 0}
+.composer{display:flex;align-items:flex-end;gap:8px;padding:10px max(16px,calc(50% - 380px)) 14px}
+.composer textarea{flex:1;min-height:38px;height:38px;max-height:140px;border:0;border-radius:20px;padding:9px 14px;font:inherit;font-size:15px;resize:none;background:var(--hover);color:var(--ink);scrollbar-width:none}
+.composer textarea:focus-visible{outline:none;box-shadow:0 0 0 2px var(--tint)}
+.composer button{border:0;background:none;color:var(--blue);width:38px;height:38px;border-radius:50%;display:grid;place-items:center;flex:none}
+.composer button:hover{background:var(--hover)}
+
+/* ---------- thiết lập ---------- */
+.setup-body{flex:1;overflow:auto}
+.col{max-width:640px;margin:0 auto;padding:24px 20px 56px}
+.col > p.lead{color:var(--ink-2);margin:0 0 20px;font-size:15px;line-height:1.5}
+.steps{list-style:none;margin:0;padding:0}
+.step{position:relative;padding:0 0 22px 44px}
+.step::before{content:"";position:absolute;left:15px;top:34px;bottom:0;width:2px;background:var(--line)}
+.step:last-child::before{display:none}
+.step.done::before{background:var(--blue)}
+.step-head{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;padding:4px 0;text-align:left;margin-left:-44px}
+.mk{width:32px;height:32px;border-radius:50%;border:2px solid var(--line);background:#fff;display:grid;place-items:center;font-weight:700;font-size:14px;color:var(--ink-2);flex:none}
+.step.cur .mk{border-color:var(--blue);color:var(--blue)}
+.step.done .mk{background:var(--blue);border-color:var(--blue);color:#fff}
+.mk svg{width:16px;height:16px;stroke-width:3}
+.step-head .t b{display:block;font-size:16px;font-weight:600}
+.step-head .t small{display:block;color:var(--ink-2);font-size:13px}
+.panel{display:none;padding-top:10px}
+.panel.on{display:block}
+.panel > p{margin:0 0 12px;color:var(--ink-2);font-size:14.5px;line-height:1.5}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;background:var(--hover);color:var(--ink);font-size:15px;font-weight:600;padding:8px 14px;border-radius:6px;min-height:36px}
+.btn:hover:not(:disabled){background:#E4E6EB}
+.btn.primary{background:var(--blue);color:#fff}
+.btn.primary:hover:not(:disabled){background:var(--blue-press)}
+.btn.link{background:none;color:var(--blue);padding:4px 0;min-height:0;font-size:14px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+input[type=text],select,textarea{font:inherit;font-size:15px;color:var(--ink);background:#fff;border:1px solid #CED0D4;border-radius:6px;padding:7px 10px;min-height:36px}
+input[type=text]{flex:1;min-width:220px}
+.drop{border:1.5px dashed #BCC0C4;border-radius:8px;padding:18px;display:flex;align-items:center;gap:14px;background:var(--wash)}
+.drop.over{border-color:var(--blue);background:var(--tint)}
+.drop > svg{width:28px;height:28px;color:var(--blue)}
+.drop .dt{flex:1;min-width:0}
+.drop .dt b{display:block;font-size:15px}
+.drop .dt small{color:var(--ink-2);font-size:13.5px}
+.files{list-style:none;padding:0;margin:10px 0 0}
+.files li{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.files li:last-child{border-bottom:0}
+.files li > svg{color:var(--ink-2)}
+.files .fn{flex:1;min-width:0}
+.files .fn b{display:block;font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.files .fn small{font-size:12.5px;color:var(--ink-2)}
+.files .fn small.bad{color:var(--red)}
+.files .fn small.good{color:var(--green)}
+.x{border:0;background:none;color:var(--ink-2);width:32px;height:32px;border-radius:50%;display:grid;place-items:center}
+.x:hover{background:var(--hover)}
+.x svg{width:16px;height:16px}
+.note{display:flex;gap:10px;align-items:flex-start;border-radius:8px;padding:10px 12px;font-size:14px;margin-top:10px;line-height:1.45}
+.note svg{width:18px;height:18px;margin-top:1px}
+.note.ok{background:var(--green-tint);color:#1E6B33}
+.note.bad{background:var(--red-tint);color:#B3132F}
+.note.warn{background:var(--sun-tint);color:#6B5000}
+.help{margin-top:14px}
+.help summary{color:var(--blue);font-weight:600;font-size:14px;list-style:none}
+.help summary::-webkit-details-marker{display:none}
+.help ol{margin:8px 0 0;padding-left:20px;color:var(--ink-2);font-size:14px;line-height:1.55}
+.prog{margin-top:12px;display:none}
+.prog.on{display:block}
+.prog .top{display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px;gap:12px}
+.prog .top span:first-child{font-weight:500}
+.prog .top span:last-child{color:var(--ink-2);font-variant-numeric:tabular-nums}
+.bar{height:6px;border-radius:3px;background:var(--hover);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .4s ease}
+.bar.indet i{width:30%;animation:indet 1.2s ease-in-out infinite}
+@keyframes indet{0%{transform:translateX(-110%)}100%{transform:translateX(340%)}}
+.log{background:var(--wash);border-radius:6px;padding:8px 10px;font-family:Consolas,ui-monospace,monospace;font-size:12px;max-height:140px;overflow:auto;white-space:pre-wrap;margin-top:6px;color:var(--ink-2)}
+.prog details summary{font-size:13px;color:var(--ink-2);margin-top:6px}
+.err{color:var(--red);font-size:14px;font-weight:500}
+.err:empty{display:none}
+.facts{display:flex;gap:28px;margin:4px 0 2px}
+.facts div b{display:block;font-size:24px;font-weight:700;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.facts div small{color:var(--ink-2);font-size:13px}
+.who-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;font-size:15px}
+.acct{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:14px;color:#1E6B33}
+.acct svg{width:18px;height:18px}
+.extra{border-top:1px solid var(--line);margin-top:8px;padding-top:20px}
+.extra h3{margin:0 0 4px;font-size:16px}
+.extra > p{margin:0 0 10px;color:var(--ink-2);font-size:14px}
+.extra textarea{width:100%;min-height:140px;resize:vertical;font-size:14px}
+details.more summary{color:var(--blue);font-weight:600;font-size:14px;margin-top:12px}
+pre.persona{white-space:pre-wrap;background:var(--wash);padding:12px;border-radius:6px;font-size:13px;max-height:320px;overflow:auto;font-family:inherit}
+dialog{border:0;border-radius:10px;max-width:500px;padding:20px 22px;box-shadow:0 12px 28px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(255,255,255,.75)}
+dialog h3{margin:0 0 8px;font-size:19px}
+dialog p,dialog li{color:var(--ink-2);font-size:14.5px;line-height:1.5}
+dialog label{display:flex;gap:10px;align-items:flex-start;margin:14px 0;font-size:14.5px}
+dialog input[type=checkbox]{width:18px;height:18px;margin-top:2px;flex:none;accent-color:var(--blue)}
+
+/* ---------- điện thoại: 1 màn hình mỗi lúc ---------- */
+@media (max-width:760px){
+  .app{grid-template-columns:1fr}
+  .side{border-right:0}
+  .app.pane-open .side{display:none}
+  .app:not(.pane-open) .pane{display:none}
+  .back{display:grid;place-items:center}
+  #quota,.head > .seg{display:none}
+  .optbox .seg.in-menu{display:flex}
+  .optbox{width:min(300px,calc(100vw - 24px))}
+  .b{max-width:80%}
+  .head{padding:8px 10px}
 }
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -201,167 +225,160 @@ dialog input[type=checkbox]{width:18px;height:18px;margin-top:2px;flex:none}
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></symbol>
-  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
-  <symbol id="i-loader" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.22-8.56"/></symbol>
   <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M14.54 21.69a.5.5 0 0 0 .94-.03l6.5-19a.5.5 0 0 0-.64-.64l-19 6.5a.5.5 0 0 0-.03.94l7.93 3.18a2 2 0 0 1 1.11 1.11z"/><path d="m21.85 2.15-10.94 10.94"/></symbol>
-  <symbol id="i-msg" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
-  <symbol id="i-login" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5M15 12H3"/></symbol>
-  <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0L14.06 8.5a2 2 0 0 0 1.44 1.44l6.14 1.58a.5.5 0 0 1 0 .96L15.5 14.06a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/></symbol>
-  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
-  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/></symbol>
-  <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-new" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.38 3.62a1 1 0 0 1 3 3L7.37 18.64a2 2 0 0 1-.86.5l-2.87.84a.5.5 0 0 1-.62-.62l.84-2.87a2 2 0 0 1 .5-.86z"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
-  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
 </svg>
-<header>
-  <div class="logo"><span class="dot"><svg class="i"><use href="#i-msg"/></svg></span>MessClone</div>
-  <select id="profSel" aria-label="Đang dùng bản sao" style="display:none"></select>
-  <nav aria-label="Màn hình">
-    <button data-v="setup" class="on">Thiết lập</button>
-    <button data-v="chat">Chat</button>
-  </nav>
-</header>
 
-<main id="setup" class="view on">
-  <h1>Tạo bản sao nhắn tin của bạn</h1>
-  <p class="lead">3 bước, khoảng 5 phút. Tin nhắn được xử lý trên máy bạn; tên người khác được ẩn danh trước khi gửi lên NotebookLM.</p>
-
-  <ol class="stepper" aria-label="Các bước">
-    <li id="st1"><button data-step="1"><span class="n">1</span><span class="t"><b>Nhập tin nhắn</b><small id="st1s">Chưa có</small></span></button></li>
-    <li id="st2"><button data-step="2"><span class="n">2</span><span class="t"><b>Đăng nhập</b><small id="st2s">Chưa đăng nhập</small></span></button></li>
-    <li id="st3"><button data-step="3"><span class="n">3</span><span class="t"><b>Tạo bản sao</b><small id="st3s">Chưa tạo</small></span></button></li>
-  </ol>
-
-  <!-- Bước 1 -->
-  <section class="card panel" id="p1" aria-labelledby="h1t">
-    <h2 id="h1t"><svg class="i"><use href="#i-zip"/></svg>Nhập tin nhắn Facebook</h2>
-    <p>File tải về từ Facebook, định dạng <b>JSON</b>. Không cần giải nén.</p>
-
-    <div id="pickArea">
-      <div class="drop" id="drop" tabindex="0" role="button" aria-label="Kéo thả file zip vào đây, hoặc bấm để chọn file">
-        <div class="big"><svg class="i"><use href="#i-upload"/></svg></div>
-        <b>Kéo thả các file .zip vào đây</b>
-        <small>hoặc chọn từ máy</small>
-        <div class="row">
-          <button class="btn primary" id="pickZip" type="button"><svg class="i"><use href="#i-zip"/></svg>Chọn file .zip</button>
-          <button class="btn" id="pickDir" type="button"><svg class="i"><use href="#i-folder"/></svg>Chọn thư mục</button>
-        </div>
-      </div>
-      <div class="row" style="margin-top:8px"><button class="linkbtn" id="showPath" type="button">Dán đường dẫn thay vì chọn</button></div>
-      <div class="row" id="pathRow" style="display:none;margin-top:6px">
-        <input type="text" id="pathIn" placeholder="VD: C:\Users\Ban\Downloads\facebook-xxx.zip" aria-label="Đường dẫn file hoặc thư mục">
-        <button class="btn" id="addPath" type="button">Thêm</button>
-      </div>
-      <ul class="files" id="files" aria-live="polite"></ul>
-      <div id="check"></div>
-      <div class="row"><button class="btn primary" id="doProcess" type="button" disabled>Xử lý tin nhắn</button><span class="err" id="err1"></span></div>
-      <details class="help">
-        <summary><svg class="i"><use href="#i-info"/></svg>Chưa có file? Cách tải từ Facebook</summary>
-        <ol>
-          <li>Mở <b>Trung tâm tài khoản → Thông tin của bạn → Tải thông tin xuống</b>.</li>
-          <li>Chọn <b>Một số loại thông tin</b>, chỉ tích <b>Tin nhắn</b>.</li>
-          <li>Khoảng thời gian: <b>Toàn bộ</b>. Định dạng: <b>JSON</b> (không chọn HTML). Chất lượng ảnh: Thấp.</li>
-          <li>Facebook báo xong thì tải hết các file .zip về, kéo vào ô ở trên.</li>
-        </ol>
-      </details>
+<div class="app" id="app">
+  <aside class="side" aria-label="Đoạn chat">
+    <div class="side-top"><div class="brand">Đoạn chat</div>
+      <button class="tool" id="openSetup2" aria-label="Thiết lập"><svg class="i"><use href="#i-settings"/></svg></button></div>
+    <div class="list">
+      <div id="chats"></div>
+      <div class="sec">Clone thêm <small>từ chat riêng</small></div>
+      <div id="people"></div>
     </div>
-
-    <div class="prog" id="prog1"><div class="top"><span><svg class="i spin"><use href="#i-loader"/></svg><span id="prog1t">Đang xử lý</span></span><span id="prog1p"></span></div>
-      <div class="bar" id="bar1"><i></i></div><details><summary>Chi tiết</summary><div class="log" id="log1"></div></details></div>
-
-    <div id="done1" style="display:none">
-      <div class="tiles">
-        <div class="tile"><b id="t_pairs">0</b><small>cặp hỏi-đáp</small></div>
-        <div class="tile"><b id="t_threads">0</b><small>đoạn chat</small></div>
-        <div class="tile"><b id="t_groups">0</b><small>nhóm</small></div>
-      </div>
-      <div class="who-row"><span>Bạn là</span><select id="meSel" aria-label="Chọn tên của bạn"></select>
-        <span id="meHint" style="color:var(--muted);font-size:13.5px">Sai tên thì chọn lại, rồi bấm Xử lý lại.</span></div>
-      <div class="row">
-        <button class="btn primary" id="next1" type="button">Tiếp tục</button>
-        <button class="btn" id="redo1" type="button"><svg class="i"><use href="#i-refresh"/></svg>Xử lý lại</button>
-        <button class="btn ghost" id="change1" type="button">Đổi file khác</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- Bước 2 -->
-  <section class="card panel" id="p2" aria-labelledby="h2t">
-    <h2 id="h2t"><svg class="i"><use href="#i-login"/></svg>Đăng nhập Google</h2>
-    <p>Một cửa sổ trình duyệt sẽ mở ra để bạn đăng nhập NotebookLM. Cookie chỉ lưu trên máy bạn.</p>
-    <div class="note warn"><svg class="i"><use href="#i-alert"/></svg><span>Dùng thư viện <b>không chính thức</b>, trái điều khoản của Google; rủi ro thấp nhưng có thể bị chặn. Nên dùng <b>tài khoản Google phụ</b>.</span></div>
-    <div class="row" id="acctRow"></div>
-    <div class="row">
-      <button class="btn primary" id="doLogin" type="button"><svg class="i"><use href="#i-login"/></svg>Đăng nhập</button>
-      <button class="btn" id="doLoginFresh" type="button" style="display:none">Đổi tài khoản</button>
-      <button class="btn" id="next2" type="button" style="display:none">Tiếp tục</button>
-    </div>
-    <div class="prog" id="prog2"><div class="top"><span><svg class="i spin"><use href="#i-loader"/></svg><span id="prog2t">Đang chờ bạn đăng nhập trong cửa sổ trình duyệt…</span></span><span></span></div>
-      <div class="bar indet"><i></i></div><details><summary>Chi tiết</summary><div class="log" id="log2"></div></details></div>
-    <div class="err" id="err2"></div>
-  </section>
-
-  <!-- Bước 3 -->
-  <section class="card panel" id="p3" aria-labelledby="h3t">
-    <h2 id="h3t"><svg class="i"><use href="#i-sparkle"/></svg>Tạo bản sao <span style="color:var(--muted);font-weight:500;font-size:15px">· <span class="pname">bạn</span></span></h2>
-    <p>Up tin nhắn đã ẩn danh lên một notebook NotebookLM riêng. Mất vài phút. Bấm lại bất cứ lúc nào để cập nhật.</p>
-    <div class="row">
-      <button class="btn primary" id="doUpload" type="button"><svg class="i"><use href="#i-sparkle"/></svg><span id="upTxt">Tạo bản sao</span></button>
-      <button class="btn" id="goChat" type="button" style="display:none"><svg class="i"><use href="#i-msg"/></svg>Mở chat</button>
-    </div>
-    <div id="s3info" class="note ok" style="display:none"></div>
-    <div class="prog" id="prog3"><div class="top"><span><svg class="i spin"><use href="#i-loader"/></svg><span id="prog3t">Đang up</span></span><span id="prog3p"></span></div>
-      <div class="bar" id="bar3"><i></i></div><details><summary>Chi tiết</summary><div class="log" id="log3"></div></details></div>
-    <div class="err" id="err3"></div>
-  </section>
-
-  <!-- Clone người khác -->
-  <section class="card" id="s5" aria-labelledby="h5t">
-    <h2 id="h5t"><svg class="i"><use href="#i-users"/></svg>Clone người khác</h2>
-    <p>Bắt chước một người từng nhắn với bạn. Cần ít nhất <b id="minPairs">800</b> cặp hỏi-đáp; mỗi bản sao có notebook riêng.</p>
-    <div id="people" class="people"></div>
-    <div class="prog" id="prog5"><div class="top"><span><svg class="i spin"><use href="#i-loader"/></svg><span id="prog5t">Đang tạo bản sao</span></span><span id="prog5p"></span></div>
+    <div class="side-status"><div class="prog" id="prog5"><div class="top"><span id="prog5t">Đang tạo bản sao</span><span id="prog5p"></span></div>
       <div class="bar" id="bar5"><i></i></div><details><summary>Chi tiết</summary><div class="log" id="log5"></div></details></div>
-    <div class="err" id="err5"></div>
-  </section>
+      <span class="err" id="err5"></span></div>
+    <div class="side-foot">
+      <button class="item" id="openSetup"><span class="av sm" style="--c:#E4E6EB;color:var(--ink)"><svg class="i" style="width:18px;height:18px"><use href="#i-settings"/></svg></span>
+        <span class="meta"><b>Thiết lập</b><small id="setupSub">Nhập tin nhắn, đăng nhập, tạo bản sao</small></span></button>
+    </div>
+  </aside>
 
-  <!-- Về bạn -->
-  <section class="card" id="s4" aria-labelledby="h4t">
-    <h2 id="h4t"><svg class="i"><use href="#i-pen"/></svg>Về <span class="pname">bạn</span> <span style="color:var(--muted);font-weight:500;font-size:14px">(tuỳ chọn)</span></h2>
-    <p>Bản sao chỉ biết chuyện đời qua tin nhắn và phần này. Ghi thêm để nó bớt bịa.</p>
-    <div style="margin-top:12px"><textarea id="about" aria-label="Thông tin thêm"></textarea></div>
-    <div class="row"><button class="btn" id="saveAbout" type="button">Lưu</button><span id="s4info" style="color:var(--ok);font-size:14px"></span><span class="err" id="err4"></span></div>
-    <div class="prog" id="prog4"><div class="top"><span><svg class="i spin"><use href="#i-loader"/></svg><span>Đang cập nhật lên notebook</span></span><span></span></div><div class="bar indet"><i></i></div><div class="log" id="log4" style="display:none"></div></div>
-    <details class="more"><summary>Xem giọng nhắn tin đã rút ra</summary><pre class="persona" id="persona"></pre></details>
-  </section>
-</main>
+  <main class="pane">
+    <!-- chat -->
+    <section id="chat" class="view" aria-label="Chat">
+      <div class="head">
+        <button class="back" data-back aria-label="Quay lại"><svg class="i"><use href="#i-back"/></svg></button>
+        <div class="av sm online" id="av">?</div>
+        <div class="who"><b><span id="cname">Bản sao</span><span class="ai" title="Bản sao AI, không phải người thật">AI</span></b><small id="csub">Bản sao AI, không phải người thật</small></div>
+        <span id="quota"></span>
+        <div class="seg" role="group" aria-label="Cách bản sao trả lời">
+          <button data-mode="sim">Giống thật</button><button data-mode="fast">Nhanh</button>
+        </div>
+        <details class="opts"><summary class="tool" aria-label="Tuỳ chọn"><svg class="i"><use href="#i-dots"/></svg></summary><div class="optbox">
+          <div class="seg in-menu" role="group" aria-label="Cách bản sao trả lời"><button data-mode="sim">Giống thật</button><button data-mode="fast">Nhanh</button></div>
+          <label><input type="checkbox" id="optNudge"> Im lâu thì tự nhắn gợi chuyện</label>
+          <label><input type="checkbox" id="optSeen"> Cho phép seen rồi không trả lời</label>
+          <p><b>Giống thật</b>: chờ bạn nhắn xong, trả lời theo thời gian thật của người đó (tối đa 3 phút), có đã xem, gõ rồi xoá, thu hồi tin.</p>
+          <p><b>Nhanh</b>: bạn ngừng gõ 2 giây là trả lời ngay.</p>
+        </div></details>
+        <button class="tool" id="newChat" aria-label="Chat mới"><svg class="i"><use href="#i-new"/></svg></button>
+      </div>
+      <div id="msgs" aria-live="polite"></div>
+      <div class="composer">
+        <textarea id="inp" placeholder="Aa" aria-label="Tin nhắn"></textarea>
+        <button id="send" aria-label="Gửi"><svg class="i"><use href="#i-send"/></svg></button>
+      </div>
+    </section>
 
-<section id="chat" class="view" aria-label="Chat">
-  <div class="chat-head">
-    <div class="avatar" id="av">?</div>
-    <div class="who"><b id="cname">Bản sao</b><small id="csub">bản sao AI · không phải người thật · có thể bịa</small></div>
-    <div class="right"><span id="quota"></span>
-      <select id="mode" aria-label="Cách bản sao rep"><option value="sim">Giả lập</option><option value="fast">Nhanh</option></select>
-      <details class="opts"><summary class="btn sm" aria-label="Tuỳ chọn"><svg class="i"><use href="#i-settings"/></svg></summary><div class="optbox">
-        <label><input type="checkbox" id="optNudge"> Im lâu thì tự nhắn gợi chuyện</label>
-        <label><input type="checkbox" id="optSeen"> Cho phép seen rồi không rep</label>
-        <small><b>Giả lập</b>: chờ bạn nhắn xong, rep theo thời gian thật của người đó (tối đa 3 phút), có "Đã xem", gõ rồi xoá, thu hồi tin.<br><b>Nhanh</b>: bạn ngừng nhập 2 giây là rep ngay.</small>
-      </div></details>
-      <button class="btn sm" id="newChat" type="button"><svg class="i"><use href="#i-plus"/></svg>Chat mới</button></div>
-  </div>
-  <div id="msgs" aria-live="polite"><div class="empty" id="empty">Nhắn gì đó đi 👋</div></div>
-  <div class="composer">
-    <textarea id="inp" placeholder="Aa  (Enter để gửi, Shift+Enter xuống dòng)" aria-label="Tin nhắn"></textarea>
-    <button id="send" aria-label="Gửi"><svg class="i"><use href="#i-send"/></svg></button>
-  </div>
-</section>
+    <!-- thiết lập -->
+    <section id="setup" class="view" aria-label="Thiết lập">
+      <div class="head"><button class="back" data-back aria-label="Quay lại"><svg class="i"><use href="#i-back"/></svg></button><h2>Thiết lập</h2></div>
+      <div class="setup-body"><div class="col">
+        <p class="lead">Tin nhắn được đọc và ẩn danh ngay trên máy bạn. Chỉ bản đã ẩn danh mới được gửi lên notebook NotebookLM trong tài khoản Google của bạn.</p>
+        <ol class="steps">
+          <li class="step" id="st1">
+            <button class="step-head" data-step="1"><span class="mk">1</span><span class="t"><b>Nhập tin nhắn Facebook</b><small id="st1s">Chưa có</small></span></button>
+            <div class="panel" id="p1">
+              <div id="pickArea">
+                <p>Chọn các file .zip tải về từ Facebook, định dạng JSON. Không cần giải nén.</p>
+                <div class="drop" id="drop" tabindex="0" role="button" aria-label="Kéo thả file zip vào đây, hoặc bấm để chọn file">
+                  <svg class="i"><use href="#i-upload"/></svg>
+                  <div class="dt"><b>Kéo thả các file .zip vào đây</b><small>hoặc chọn từ máy</small></div>
+                  <button class="btn primary" id="pickZip" type="button">Chọn file</button>
+                  <button class="btn" id="pickDir" type="button">Thư mục</button>
+                </div>
+                <div class="row" style="margin-top:6px"><button class="btn link" id="showPath" type="button">Dán đường dẫn</button></div>
+                <div class="row" id="pathRow" style="display:none;margin-top:4px">
+                  <input type="text" id="pathIn" placeholder="C:\Users\Ban\Downloads\facebook-xxx.zip" aria-label="Đường dẫn file hoặc thư mục">
+                  <button class="btn" id="addPath" type="button">Thêm</button>
+                </div>
+                <ul class="files" id="files" aria-live="polite"></ul>
+                <div id="check"></div>
+                <div class="row"><button class="btn primary" id="doProcess" type="button" disabled>Xử lý tin nhắn</button><span class="err" id="err1"></span></div>
+                <details class="help"><summary>Chưa có file? Cách tải từ Facebook</summary>
+                  <ol>
+                    <li>Vào Trung tâm tài khoản, mục Thông tin của bạn, chọn Tải thông tin xuống.</li>
+                    <li>Chọn Một số loại thông tin, chỉ tích Tin nhắn.</li>
+                    <li>Khoảng thời gian: Toàn bộ. Định dạng: JSON (không chọn HTML). Chất lượng ảnh: Thấp.</li>
+                    <li>Facebook báo xong thì tải hết các file .zip về và kéo vào ô ở trên.</li>
+                  </ol>
+                </details>
+              </div>
+              <div class="prog" id="prog1"><div class="top"><span id="prog1t">Đang xử lý</span><span id="prog1p"></span></div>
+                <div class="bar" id="bar1"><i></i></div><details><summary>Chi tiết</summary><div class="log" id="log1"></div></details></div>
+              <div id="done1" style="display:none">
+                <div class="facts">
+                  <div><b id="t_pairs">0</b><small>cặp hỏi đáp</small></div>
+                  <div><b id="t_threads">0</b><small>đoạn chat</small></div>
+                  <div><b id="t_groups">0</b><small>nhóm</small></div>
+                </div>
+                <div class="who-row"><span>Bạn là</span><select id="meSel" aria-label="Chọn tên của bạn"></select></div>
+                <div class="row">
+                  <button class="btn primary" id="next1" type="button">Tiếp tục</button>
+                  <button class="btn" id="redo1" type="button">Xử lý lại với tên này</button>
+                  <button class="btn link" id="change1" type="button">Đổi file khác</button>
+                </div>
+              </div>
+            </div>
+          </li>
+          <li class="step" id="st2">
+            <button class="step-head" data-step="2"><span class="mk">2</span><span class="t"><b>Đăng nhập Google</b><small id="st2s">Chưa đăng nhập</small></span></button>
+            <div class="panel" id="p2">
+              <p>Một cửa sổ trình duyệt sẽ mở để bạn đăng nhập NotebookLM. Cookie chỉ lưu trên máy bạn.</p>
+              <div class="note warn"><svg class="i"><use href="#i-alert"/></svg><span>MessClone dùng thư viện không chính thức, trái điều khoản của Google. Rủi ro bị chặn thấp nhưng có. Nên dùng tài khoản Google phụ.</span></div>
+              <div class="row" id="acctRow"></div>
+              <div class="row">
+                <button class="btn primary" id="doLogin" type="button">Đăng nhập</button>
+                <button class="btn" id="doLoginFresh" type="button" style="display:none">Đổi tài khoản</button>
+                <button class="btn primary" id="next2" type="button" style="display:none">Tiếp tục</button>
+              </div>
+              <div class="prog" id="prog2"><div class="top"><span id="prog2t">Đang chờ bạn đăng nhập trong cửa sổ trình duyệt</span><span></span></div>
+                <div class="bar indet"><i></i></div><details><summary>Chi tiết</summary><div class="log" id="log2"></div></details></div>
+              <div class="err" id="err2"></div>
+            </div>
+          </li>
+          <li class="step" id="st3">
+            <button class="step-head" data-step="3"><span class="mk">3</span><span class="t"><b>Tạo bản sao của bạn</b><small id="st3s">Chưa tạo</small></span></button>
+            <div class="panel" id="p3">
+              <p>Gửi tin nhắn đã ẩn danh lên một notebook riêng, mất vài phút. Có tin mới thì bấm lại để cập nhật.</p>
+              <div class="row">
+                <button class="btn primary" id="doUpload" type="button"><span id="upTxt">Tạo bản sao</span></button>
+                <button class="btn" id="goChat" type="button" style="display:none">Mở chat</button>
+              </div>
+              <div id="s3info" class="note ok" style="display:none"></div>
+              <div class="prog" id="prog3"><div class="top"><span id="prog3t">Đang gửi</span><span id="prog3p"></span></div>
+                <div class="bar" id="bar3"><i></i></div><details><summary>Chi tiết</summary><div class="log" id="log3"></div></details></div>
+              <div class="err" id="err3"></div>
+            </div>
+          </li>
+        </ol>
+
+        <div class="extra" id="s4">
+          <h3>Về <span class="pname">bạn</span></h3>
+          <p>Bản sao chỉ biết chuyện đời qua tin nhắn và phần này. Ghi thêm để nó bớt bịa. Không bắt buộc.</p>
+          <textarea id="about" aria-label="Thông tin thêm"></textarea>
+          <div class="row"><button class="btn" id="saveAbout" type="button">Lưu</button><span id="s4info" style="color:var(--green);font-size:14px"></span><span class="err" id="err4"></span></div>
+          <div class="prog" id="prog4"><div class="top"><span>Đang cập nhật lên notebook</span><span></span></div><div class="bar indet"><i></i></div><div class="log" id="log4" style="display:none"></div></div>
+          <details class="more"><summary>Xem giọng nhắn tin đã rút ra</summary><pre class="persona" id="persona"></pre></details>
+        </div>
+      </div></div>
+    </section>
+  </main>
+</div>
 
 <dialog id="disc">
   <h3>Tạo bản sao của <span id="discName"></span>?</h3>
-  <p>Bản sao học từ tin nhắn người này gửi cho bạn và trong nhóm chung. Nội dung (đã ẩn danh tên) sẽ được up lên NotebookLM trong tài khoản Google của bạn.</p>
+  <p>Bản sao học từ chat riêng giữa bạn và người này. Nội dung đã ẩn danh tên sẽ được gửi lên NotebookLM trong tài khoản Google của bạn.</p>
   <ul>
-    <li>Đây là AI bắt chước, <b>không phải người thật</b>, có thể nói sai, bịa chuyện.</li>
+    <li>Đây là AI bắt chước, không phải người thật, có thể nói sai và bịa chuyện.</li>
     <li>Không dùng để mạo danh, lừa đảo, quấy rối hay bôi nhọ người khác.</li>
     <li>Nên hỏi ý người đó trước. Tin nhắn của họ là dữ liệu riêng tư của họ.</li>
   </ul>
@@ -376,7 +393,7 @@ const TOKEN = "__TOKEN__";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const icon = id => `<svg class="i"><use href="#i-${id}"/></svg>`;
-let S = null, picked = [], insp = null, step = null, history = [], newChat = true, lastTask = null, memo = "";
+let S = null, picked = [], insp = null, step = null, history = [], newChat = true, lastTask = null, memo = "", showPick = false;
 
 async function api(path, body){
   const r = await fetch(path, body === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json","X-MessClone":TOKEN}, body:JSON.stringify(body)});
@@ -385,14 +402,24 @@ async function api(path, body){
   return d;
 }
 
-/* ---------- tabs ---------- */
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => show(b.dataset.v));
+/* màu avatar cố định theo tên, như Messenger khi chưa có ảnh */
+const PALETTE = ["#1877F2","#E0457B","#F28C28","#2EAD6B","#8B5CF6","#0EA5A4","#D64545","#4F6D8F"];
+function colorFor(name){ let h = 0; for(const ch of String(name || "")) h = (h * 31 + ch.codePointAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; }
+const ini = n => (String(n || "?").trim().split(/\s+/).pop() || "?")[0].toUpperCase();
+
+/* ---------- điều hướng ---------- */
+let view = "setup";
 function show(v){
-  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
-  $("#setup").classList.toggle("on", v === "setup");
+  view = v;
   $("#chat").classList.toggle("on", v === "chat");
+  $("#setup").classList.toggle("on", v === "setup");
+  $("#app").classList.add("pane-open");
+  if(S) renderSide();
   if(v === "chat") $("#inp").focus();
 }
+document.querySelectorAll("[data-back]").forEach(b => b.onclick = () => $("#app").classList.remove("pane-open"));
+$("#openSetup").onclick = () => show("setup");
+$("#openSetup2").onclick = () => show("setup");
 
 /* ---------- bước 1: chọn file ---------- */
 const fmtSize = b => b == null ? "thư mục" : b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : b > 1e6 ? Math.round(b / 1e6) + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB";
@@ -411,19 +438,19 @@ async function inspectPaths(){
 function renderFiles(loading){
   const items = insp ? insp.items : picked.map(p => ({path:p, name:p.split(/[\\/]/).pop(), size:null, is_dir:false}));
   $("#files").innerHTML = items.map((it, i) => {
-    const st = loading ? `<small>Đang kiểm tra…</small>`
+    const st = loading ? `<small>Đang kiểm tra</small>`
       : it.error ? `<small class="bad">${esc(it.error)}</small>`
-      : it.msg_files ? `<small class="good">${fmtSize(it.size)} · ${it.msg_files.toLocaleString()} file tin nhắn</small>`
-      : insp && insp.msg_files ? `<small>${fmtSize(it.size)} · chỉ có ảnh/video, bỏ qua (bình thường)</small>`
-      : `<small class="bad">${fmtSize(it.size)} · không có tin nhắn</small>`;
-    return `<li><span class="fi">${icon(it.is_dir ? "folder" : "zip")}</span><span class="fn"><b title="${esc(it.path)}">${esc(it.name)}</b>${st}</span>
-      <button class="iconbtn" data-rm="${i}" aria-label="Bỏ ${esc(it.name)}">${icon("x")}</button></li>`;
+      : it.msg_files ? `<small class="good">${fmtSize(it.size)}, ${it.msg_files.toLocaleString("vi-VN")} file tin nhắn</small>`
+      : insp && insp.msg_files ? `<small>${fmtSize(it.size)}, chỉ có ảnh và video. Không sao, sẽ bỏ qua.</small>`
+      : `<small class="bad">${fmtSize(it.size)}, không có tin nhắn</small>`;
+    return `<li>${icon(it.is_dir ? "folder" : "zip")}<span class="fn"><b title="${esc(it.path)}">${esc(it.name)}</b>${st}</span>
+      <button class="x" data-rm="${i}" aria-label="Bỏ ${esc(it.name)}">${icon("x")}</button></li>`;
   }).join("");
   const n = insp ? insp.msg_files : 0;
   $("#check").innerHTML = !picked.length || loading ? ""
-    : n ? `<div class="note ok">${icon("check")}<span>Tìm thấy <b>${n.toLocaleString()}</b> file tin nhắn. Sẵn sàng xử lý.</span></div>`
-    : insp && insp.html_only ? `<div class="note bad">${icon("alert")}<span>File đang ở dạng <b>HTML</b>. Tải lại từ Facebook và chọn định dạng <b>JSON</b>.</span></div>`
-    : `<div class="note bad">${icon("alert")}<span>Không thấy tin nhắn nào. Chọn đúng file .zip tải về từ Facebook (có mục Tin nhắn).</span></div>`;
+    : n ? `<div class="note ok">${icon("check")}<span>Tìm thấy ${n.toLocaleString("vi-VN")} file tin nhắn, sẵn sàng xử lý.</span></div>`
+    : insp && insp.html_only ? `<div class="note bad">${icon("alert")}<span>File đang ở dạng HTML. Tải lại từ Facebook và chọn định dạng JSON.</span></div>`
+    : `<div class="note bad">${icon("alert")}<span>Không thấy tin nhắn nào. Chọn đúng file .zip tải về từ Facebook, có mục Tin nhắn.</span></div>`;
   $("#doProcess").disabled = !n || (S && S.task.running);
 }
 $("#files").addEventListener("click", e => {
@@ -448,20 +475,20 @@ drop.addEventListener("keydown", e => { if(e.target === drop && (e.key === "Ente
 drop.addEventListener("drop", e => {
   const files = [...e.dataTransfer.files];
   const zips = files.filter(f => /\.zip$/i.test(f.name));
-  if(files.length && !zips.length){ $("#err1").textContent = "Kéo thả chỉ nhận file .zip. Thư mục thì bấm \"Chọn thư mục\"."; return; }
+  if(files.length && !zips.length){ $("#err1").textContent = "Kéo thả chỉ nhận file .zip. Với thư mục, bấm nút Thư mục."; return; }
   zips.forEach(uploadZip);
 });
 function uploadZip(f){
   const li = document.createElement("li");
-  li.innerHTML = `<span class="fi">${icon("zip")}</span><span class="fn"><b>${esc(f.name)}</b><small>Đang chép vào app… 0%</small><div class="bar" style="margin-top:6px"><i></i></div></span>`;
+  li.innerHTML = `${icon("zip")}<span class="fn"><b>${esc(f.name)}</b><small>Đang chép vào app, 0%</small><div class="bar" style="margin-top:6px"><i></i></div></span>`;
   $("#files").appendChild(li);
   const xhr = new XMLHttpRequest();
   xhr.open("POST", "/api/upload_file?name=" + encodeURIComponent(f.name));
   xhr.setRequestHeader("X-MessClone", TOKEN);
   xhr.upload.onprogress = e => { if(e.lengthComputable){ const p = Math.round(100 * e.loaded / e.total);
-    li.querySelector("small").textContent = `Đang chép vào app… ${p}%`; li.querySelector(".bar i").style.width = p + "%"; } };
-  xhr.onload = () => { li.remove(); try{ const d = JSON.parse(xhr.responseText); if(xhr.status === 200) addPaths([d.path]); else $("#err1").textContent = d.error; }catch(_){ $("#err1").textContent = "Chép file lỗi"; } };
-  xhr.onerror = () => { li.remove(); $("#err1").textContent = "Chép file lỗi"; };
+    li.querySelector("small").textContent = `Đang chép vào app, ${p}%`; li.querySelector(".bar i").style.width = p + "%"; } };
+  xhr.onload = () => { li.remove(); try{ const d = JSON.parse(xhr.responseText); if(xhr.status === 200) addPaths([d.path]); else $("#err1").textContent = d.error; }catch(_){ $("#err1").textContent = "Chép file không thành công"; } };
+  xhr.onerror = () => { li.remove(); $("#err1").textContent = "Chép file không thành công"; };
   xhr.send(f);
 }
 
@@ -478,7 +505,10 @@ $("#next1").onclick = () => goStep(S.account ? 3 : 2);
 $("#doLogin").onclick = () => run("/api/login", {}, "#err2");
 $("#doLoginFresh").onclick = () => run("/api/login", {fresh:true}, "#err2");
 $("#next2").onclick = () => goStep(3);
-$("#doUpload").onclick = () => run("/api/upload", {}, "#err3");
+$("#doUpload").onclick = async () => {  // bước 3 luôn là bản sao của chính bạn
+  if(S.active !== "self"){ await api("/api/select", {pid:"self"}); resetChat(); }
+  run("/api/upload", {}, "#err3");
+};
 $("#goChat").onclick = () => show("chat");
 $("#saveAbout").onclick = async () => {
   $("#err4").textContent = ""; $("#s4info").textContent = "";
@@ -486,34 +516,29 @@ $("#saveAbout").onclick = async () => {
   catch(e){ $("#err4").textContent = e.message; }
 };
 $("#about").oninput = () => $("#about").dataset.touched = 1;
-document.querySelectorAll(".stepper button").forEach(b => b.onclick = () => goStep(+b.dataset.step));
-let showPick = false;
+document.querySelectorAll(".step-head").forEach(b => b.onclick = () => goStep(+b.dataset.step));
 function goStep(n){ step = n; render(); }
-function autoStep(){
-  if(!S.processed) return 1;
-  if(!S.account) return 2;
-  return 3;
-}
+const autoStep = () => !S.processed ? 1 : !S.account ? 2 : 3;
 
 /* ---------- tiến trình: đọc log của tác vụ nền thành % ---------- */
 function progress(t){
   const log = t.log, last = log[log.length - 1] || "";
   const find = re => { for(let i = log.length - 1; i >= 0; i--){ const m = log[i].match(re); if(m) return m; } return null; };
   if(t.name === "process" || (t.name === "clone" && !find(/Đang up/))){
-    const total = insp && insp.msg_files, rd = find(/Đã đọc (\d+) file/);
+    const total = t.name === "process" && insp && insp.msg_files, rd = find(/Đã đọc (\d+) file/);
     const span = t.name === "clone" ? 0.4 : 1;
     if(find(/Đang dựng bộ tìm/)) return [92 * span, "Đang dựng bộ tìm ví dụ"];
     if(find(/^Xong:/)) return [88 * span, "Sắp xong"];
-    if(find(/Bạn là|ẩn danh/)) return [72 * span, "Đang ẩn danh và cắt cặp hỏi-đáp"];
+    if(find(/Bạn là|ẩn danh/)) return [72 * span, "Đang ẩn danh và cắt cặp hỏi đáp"];
     if(find(/Đọc xong/)) return [62 * span, "Đọc xong, đang phân tích"];
-    if(rd && total) return [Math.min(60, 60 * rd[1] / total) * span, `Đang đọc tin nhắn (${(+rd[1]).toLocaleString()}/${total.toLocaleString()} file)`];
+    if(rd && total) return [Math.min(60, 60 * rd[1] / total) * span, `Đang đọc tin nhắn, ${(+rd[1]).toLocaleString("vi-VN")} trên ${total.toLocaleString("vi-VN")} file`];
     return [null, "Đang đọc tin nhắn"];
   }
   const up = find(/Đang up (\d+)\/(\d+)/);
   const base = t.name === "clone" ? 40 : 10, span = t.name === "clone" ? 58 : 88;
   if(/^Xong/.test(last)) return [100, "Xong"];
-  if(up) return [base + span * (up[1] - 1) / up[2], `Đang up file ${up[1]}/${up[2]} lên NotebookLM`];
-  if(find(/Đang dựng file nguồn|file,/)) return [base - 4, "Đang chuẩn bị file nguồn"];
+  if(up) return [base + span * (up[1] - 1) / up[2], `Đang gửi file ${up[1]} trên ${up[2]} lên NotebookLM`];
+  if(find(/Đang dựng file nguồn|file,/)) return [base - 4, "Đang chuẩn bị file"];
   return [null, last || "Đang chạy"];
 }
 function showProg(id, t){
@@ -524,7 +549,7 @@ function showProg(id, t){
   const log = $("#log" + id); if(log){ log.textContent = t.log.join("\n"); log.scrollTop = 1e9; }
   if(id === 2 || id === 4) return;
   const [p, txt] = progress(t), bar = $("#bar" + id);
-  $("#prog" + id + "t").textContent = txt;
+  $("#prog" + id + "t").textContent = id === 5 && cloneTarget ? `${cloneTarget}: ${txt.toLowerCase()}` : txt;
   $("#prog" + id + "p").textContent = p == null ? "" : Math.round(p) + "%";
   bar.classList.toggle("indet", p == null);
   bar.querySelector("i").style.width = p == null ? "" : p + "%";
@@ -539,46 +564,64 @@ function askClone(name){
   cloneTarget = name; $("#discName").textContent = name;
   $("#discOk").checked = false; $("#discYes").disabled = true; $("#disc").showModal();
 }
-async function selectProfile(pid){ await api("/api/select", {pid}); resetChat(); await poll(); }
-$("#profSel").onchange = e => selectProfile(e.target.value);
+async function selectProfile(pid){
+  if(S && pid === S.active){ show("chat"); return; }
+  await api("/api/select", {pid}); resetChat(); await poll(); show("chat");
+}
 document.addEventListener("click", async e => {
   const b = e.target.closest("[data-act]"); if(!b) return;
   const name = b.dataset.name, pid = b.dataset.pid;
-  if(b.dataset.act === "clone") askClone(name);
-  if(b.dataset.act === "use"){ await selectProfile(pid); show("chat"); }
-  if(b.dataset.act === "del" && confirm(`Xoá bản sao ${name}? (notebook trên NotebookLM vẫn còn, xoá tay nếu muốn)`)){
+  if(b.dataset.act === "clone"){ e.stopPropagation(); askClone(name); }
+  if(b.dataset.act === "use") await selectProfile(pid);
+  if(b.dataset.act === "del" && confirm(`Xoá bản sao ${name}? Notebook trên NotebookLM vẫn còn, xoá tay nếu muốn.`)){
     await api("/api/delete_profile", {pid}); await poll();
   }
 });
-function renderPeople(){
-  const st = S.stats, box = $("#people");
-  $("#minPairs").textContent = S.min_pairs;
-  if(!st || !st.people){ box.innerHTML = `<div class="locked">${icon("lock")}Làm bước 1 trước để xem danh sách.</div>`; return; }
-  if(!S.account){ box.innerHTML = `<div class="locked">${icon("lock")}Đăng nhập Google (bước 2) trước.</div>`; return; }
-  const have = Object.fromEntries(S.profiles.map(p => [p.pid, p])), busy = S.task.running;
-  box.innerHTML = st.people.map(p => {
-    const ok = p.pairs >= S.min_pairs, h = have[p.pid];
-    const btn = h ? `<button class="btn sm" data-act="use" data-pid="${p.pid}" ${busy?"disabled":""}>Chat</button><button class="iconbtn" data-act="del" data-pid="${p.pid}" data-name="${esc(p.name)}" aria-label="Xoá bản sao ${esc(p.name)}" ${busy?"disabled":""}>${icon("x")}</button>`
-                  : `<button class="btn sm" data-act="clone" data-name="${esc(p.name)}" ${ok && !busy ? "" : "disabled"}>Clone</button>`;
-    return `<div class="person ${ok || h ? "" : "off"}"><div class="pa">${esc((p.name.split(" ").pop() || "?")[0])}</div>
-      <div class="pi"><b>${esc(p.name)}</b><small>${p.pairs.toLocaleString()} lượt rep · ${p.dm_pairs ? "có chat riêng" : "chỉ trong nhóm"}</small></div>${btn}</div>`;
-  }).join("") || "<p>Không ai đủ tin nhắn.</p>";
+
+/* ---------- cột trái ---------- */
+function renderSide(){
+  const st = S.stats, min = S.min_pairs, busy = S.task.running;
+  const chats = S.profiles.filter(p => p.ready || p.self && S.processed);
+  $("#chats").innerHTML = chats.length ? chats.map(p => {
+    const nm = p.self ? (p.name || "Bạn") : (p.full || p.name);
+    const sub = p.self ? (p.ready ? "Bản sao của chính bạn" : "Chưa tạo xong, làm bước 3") : "Học từ chat riêng với bạn";
+    const on = view === "chat" && p.pid === S.active ? " on" : "";
+    return `<button class="item${on}" data-act="use" data-pid="${p.pid}" ${p.ready ? "" : "disabled"}>
+      <span class="av online" style="--c:${colorFor(p.full || p.name)}">${esc(ini(nm))}</span>
+      <span class="meta"><b>${esc(nm)} <span class="ai">AI</span></b><small>${esc(sub)}</small></span></button>`;
+  }).join("") : `<div class="side-empty">Chưa có bản sao nào. Bấm Thiết lập ở dưới để bắt đầu.</div>`;
+
+  const box = $("#people");
+  if(!st || !st.people){ box.innerHTML = `<div class="side-empty">Xử lý tin nhắn (bước 1) để thấy danh sách.</div>`; return; }
+  const have = new Set(S.profiles.map(p => p.pid));
+  const list = st.people.filter(p => !have.has(p.pid));
+  box.innerHTML = list.map(p => {
+    const ok = p.dm_pairs >= min;
+    const btn = !S.account ? `<button class="pill" disabled title="Đăng nhập Google trước">Clone</button>`
+      : ok ? `<button class="pill" data-act="clone" data-name="${esc(p.name)}" ${busy ? "disabled" : ""}>Clone</button>`
+      : `<button class="pill" disabled title="Cần ít nhất ${min} lượt trả lời trong chat riêng">Ít tin</button>`;
+    return `<div class="item${ok ? "" : " dim"}"><span class="av sm" style="--c:${colorFor(p.name)}">${esc(ini(p.name))}</span>
+      <span class="meta"><b>${esc(p.name)}</b><small>${p.dm_pairs.toLocaleString("vi-VN")} lần trả lời bạn</small></span>${btn}</div>`;
+  }).join("") || `<div class="side-empty">Không còn ai đủ tin nhắn.</div>`;
+  $("#setupSub").textContent = S.notebook_id || S.profiles.some(p => p.ready) ? "Cập nhật tin nhắn, tài khoản" : "Nhập tin nhắn, đăng nhập, tạo bản sao";
+  $("#openSetup").classList.toggle("on", view === "setup");
 }
 
 /* ---------- vẽ lại theo trạng thái ---------- */
 function render(){
   const st = S.stats, t = S.task, busy = t.running;
   const cur = step || autoStep();
-  const done = {1: !!S.processed && !!st, 2: !!S.account, 3: !!S.notebook_id};
+  const done = {1: !!S.processed && !!st, 2: !!S.account, 3: !!S.profiles.find(p => p.self && p.ready)};
   for(const n of [1,2,3]){
-    $("#st" + n).classList.toggle("done", done[n] && n !== cur);
-    $("#st" + n).classList.toggle("cur", n === cur);
-    $("#st" + n + " .n").innerHTML = done[n] && n !== cur ? icon("check") : n;
+    const li = $("#st" + n);
+    li.classList.toggle("done", done[n]);
+    li.classList.toggle("cur", n === cur);
+    li.querySelector(".mk").innerHTML = done[n] ? icon("check") : n;
     $("#p" + n).classList.toggle("on", n === cur);
   }
-  $("#st1s").textContent = st ? `${st.pairs.toLocaleString()} cặp hỏi-đáp` : "Chưa có";
+  $("#st1s").textContent = st ? `${st.pairs.toLocaleString("vi-VN")} cặp hỏi đáp từ ${st.threads_used} đoạn chat` : "Chưa có";
   $("#st2s").textContent = S.account || "Chưa đăng nhập";
-  $("#st3s").textContent = S.notebook_id ? "Đã tạo" : "Chưa tạo";
+  $("#st3s").textContent = done[3] ? "Đã tạo, sẵn sàng chat" : "Chưa tạo";
 
   // bước 1
   const processing = busy && t.name === "process";
@@ -586,49 +629,52 @@ function render(){
   $("#pickArea").style.display = showSummary || processing ? "none" : "";
   $("#done1").style.display = showSummary ? "" : "none";
   if(st){
-    $("#t_pairs").textContent = st.pairs.toLocaleString();
+    $("#t_pairs").textContent = st.pairs.toLocaleString("vi-VN");
     $("#t_threads").textContent = st.threads_used;
-    $("#t_groups").textContent = st.groups ?? "–";
+    $("#t_groups").textContent = st.groups ?? "0";
     $("#meSel").innerHTML = (st.me_candidates || [st.me]).map(n => `<option ${n===st.me?"selected":""}>${esc(n)}</option>`).join("");
   }
-  if(!picked.length && S.export_paths.length && !insp){ picked = [...S.export_paths]; }
+  if(!picked.length && S.export_paths.length && !insp) picked = [...S.export_paths];
   ["#pickZip","#pickDir","#redo1","#change1"].forEach(s => $(s).disabled = busy);
-  if(!busy) $("#doProcess").disabled = !(insp && insp.msg_files);
-  else $("#doProcess").disabled = true;
+  $("#doProcess").disabled = busy || !(insp && insp.msg_files);
 
   // bước 2
-  $("#acctRow").innerHTML = S.account ? `<span class="acct">${icon("check")}Đã đăng nhập: ${esc(S.account)}</span>` : "";
+  $("#acctRow").innerHTML = S.account ? `<span class="acct">${icon("check")}Đã đăng nhập ${esc(S.account)}</span>` : "";
+  $("#acctRow").style.display = S.account ? "" : "none";
   $("#doLogin").style.display = S.account ? "none" : "";
   $("#doLoginFresh").style.display = S.account ? "" : "none";
   $("#next2").style.display = S.account ? "" : "none";
   ["#doLogin","#doLoginFresh"].forEach(s => $(s).disabled = busy);
 
-  // bước 3
-  $("#upTxt").textContent = S.notebook_id ? "Cập nhật lại" : "Tạo bản sao";
-  $("#doUpload").disabled = busy || !S.processed || !S.account;
-  $("#goChat").style.display = S.notebook_id ? "" : "none";
-  $("#s3info").style.display = S.notebook_id && !busy ? "" : "none";
-  $("#s3info").innerHTML = S.uploaded_at ? `${icon("check")}<span>Bản sao sẵn sàng. Cập nhật lần cuối ${esc(S.uploaded_at.replace("T", " "))}.</span>` : "";
+  // bước 3 (luôn là bản sao của chính chủ máy)
+  const selfP = S.profiles.find(p => p.self) || {};
+  $("#upTxt").textContent = selfP.ready ? "Cập nhật bản sao" : "Tạo bản sao";
+  $("#doUpload").disabled = busy || !st || !S.account;
+  $("#goChat").style.display = selfP.ready ? "" : "none";
+  $("#goChat").onclick = () => selectProfile("self");
+  $("#s3info").style.display = selfP.ready && !busy && selfP.uploaded_at ? "" : "none";
+  $("#s3info").innerHTML = selfP.uploaded_at ? `${icon("check")}<span>Bản sao đã sẵn sàng. Cập nhật lần cuối lúc ${esc(new Date(selfP.uploaded_at).toLocaleString("vi-VN"))}.</span>` : "";
 
-  // tiến trình + lỗi
   [1,2,3,4,5].forEach(i => showProg(i, t));
   const errMap = {process:"#err1", login:"#err2", upload:"#err3", about:"#err4", clone:"#err5"};
   if(t.error && errMap[t.name]) $(errMap[t.name]).textContent = t.error;
 
   // chung
   const self = S.active === "self", curP = S.profiles.find(p => p.pid === S.active) || {};
-  document.querySelectorAll(".pname").forEach(e => e.textContent = self ? "bạn" : S.name);
-  $("#csub").textContent = self ? "bản sao AI của bạn · không phải người thật · có thể bịa"
-                                : `bản sao AI của ${curP.full || S.name} · KHÔNG phải người thật · có thể bịa`;
-  $("#profSel").style.display = S.profiles.length > 1 ? "" : "none";
-  $("#profSel").innerHTML = S.profiles.map(p => `<option value="${p.pid}" ${p.pid===S.active?"selected":""}>${p.self ? "Bản thân" : esc(p.full || p.name)}${p.ready ? "" : " (chưa up)"}</option>`).join("");
-  renderPeople();
+  const full = self ? (curP.name || S.name) : (curP.full || S.name);
+  document.querySelectorAll(".pname").forEach(e => e.textContent = self ? "của bạn" : "của " + S.name);
+  $("#s4 h3 .pname").textContent = self ? "bạn" : S.name;
+  $("#csub").textContent = self ? "Bản sao AI của bạn, không phải người thật" : `Bản sao AI của ${full}, không phải người thật`;
+  const c = colorFor(curP.full || curP.name || S.name);
+  $("#av").textContent = ini(full); $("#av").style.setProperty("--c", c);
+  $("#msgs").style.setProperty("--c", c);
+  $("#cname").textContent = full;
+  $("#quota").textContent = S.used_today ? `${S.used_today}/50 lượt hôm nay` : "";
   if(document.activeElement !== $("#about") && !$("#about").dataset.touched) $("#about").value = S.about;
   $("#saveAbout").disabled = busy;
-  $("#persona").textContent = S.persona || "(chưa có, làm bước 1 trước)";
-  const name = S.name || "Bản sao";
-  $("#cname").textContent = name; $("#av").textContent = name[0].toUpperCase();
-  $("#quota").textContent = S.used_today ? `hôm nay ${S.used_today}/~50 lượt` : "";
+  $("#persona").textContent = S.persona || "Chưa có, làm bước 1 trước.";
+  if(!history.length) renderIntro();
+  renderSide();
 }
 
 async function poll(){
@@ -654,8 +700,10 @@ let allowSeen = store("mc_seen") === "1";             // cho phép seen rồi kh
 let gen = 0, displaying = false, needReply = false, debounce = null, nudgeTimer = null;
 let nudgedSinceUser = false, nudgesTotal = 0, reactedLast = false, unsentUsed = false, lastClone = 0;
 
-$("#mode").value = mode; $("#optNudge").checked = autoNudge; $("#optSeen").checked = allowSeen;
-$("#mode").onchange = e => { mode = e.target.value; store("mc_mode", mode); };
+$("#optNudge").checked = autoNudge; $("#optSeen").checked = allowSeen;
+function setMode(m){ mode = m; store("mc_mode", m); document.querySelectorAll("[data-mode]").forEach(b => { b.classList.toggle("on", b.dataset.mode === m); b.setAttribute("aria-pressed", b.dataset.mode === m); }); }
+document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+setMode(mode);
 $("#optNudge").onchange = e => { autoNudge = e.target.checked; store("mc_nudge", autoNudge ? "1" : "0"); if(!autoNudge) clearTimeout(nudgeTimer); };
 $("#optSeen").onchange = e => { allowSeen = e.target.checked; store("mc_seen", allowSeen ? "1" : "0"); };
 
@@ -665,22 +713,47 @@ function sampleQ(q, dflt){  // bốc 1 giá trị theo phân bố thật (11 m�
   const u = Math.random() * 10, i = Math.floor(u);
   return i >= 10 ? q[10] : q[i] + (q[i+1] - q[i]) * (u - i);
 }
-function bubble(cls, text){
-  $("#empty") && $("#empty").remove();
-  const d = document.createElement("div"); d.className = cls; d.textContent = text;
-  msgs.appendChild(d); msgs.scrollTop = 1e9; return d;
+let lastStamp = 0;
+const curInitial = () => ini($("#cname").textContent);
+function stamp(){  // mốc giờ ở đầu cuộc chat và sau khi im hơn 10 phút, như Messenger
+  if(Date.now() - lastStamp < 10 * 60 * 1000) return;
+  lastStamp = Date.now();
+  const el = document.createElement("div"); el.className = "time";
+  el.textContent = new Date().toLocaleTimeString("vi-VN", {hour:"2-digit", minute:"2-digit"});
+  place(el);
 }
-function gap(){ msgs.appendChild(Object.assign(document.createElement("div"), {className:"gap"})); }
+function place(el){  // chỉ báo "đang gõ" của người dùng luôn nằm dưới cùng
+  const ut = msgs.querySelector(".typing.user-typing");
+  ut ? msgs.insertBefore(el, ut) : msgs.appendChild(el);
+  msgs.scrollTop = 1e9;
+}
+function lastBubble(){
+  let n = msgs.lastElementChild;
+  while(n && (n.classList.contains("typing") || n.classList.contains("seen"))) n = n.previousElementSibling;
+  return n && n.classList.contains("b") ? n : null;
+}
+function bubble(cls, text){
+  const d = document.createElement("div"); d.className = cls; d.textContent = text;
+  const side = /\buser\b/.test(cls) ? "user" : /\bme\b/.test(cls) ? "me" : null;
+  const prev = lastBubble();
+  if(side && prev && prev.classList.contains(side)){  // tin liền nhau cùng người -> dính thành nhóm
+    prev.classList.add("more"); prev.classList.remove("tail"); d.classList.add("cont");
+  }
+  if(side === "me"){ d.classList.add("tail"); d.dataset.i = curInitial(); }
+  place(d); return d;
+}
+function gap(){ const g = document.createElement("div"); g.className = "gap"; place(g); }
 function typing(on){
   let t = $(".typing:not(.user-typing)");
-  if(on && !t){ t = document.createElement("div"); t.className = "typing"; t.innerHTML = "<i></i><i></i><i></i>"; msgs.appendChild(t); msgs.scrollTop = 1e9; }
+  if(on && !t){ t = document.createElement("div"); t.className = "typing tail"; t.dataset.i = curInitial(); t.innerHTML = "<i></i><i></i><i></i>"; place(t); }
   if(!on && t) t.remove();
 }
-function markSeen(){
+function markSeen(){  // "đã xem" = avatar nhỏ dưới tin cuối của bạn
   document.querySelectorAll(".seen").forEach(e => e.remove());
   const users = msgs.querySelectorAll(".b.user"); const last = users[users.length - 1];
   if(!last) return;
-  const s = document.createElement("div"); s.className = "seen"; s.textContent = "Đã xem";
+  const s = document.createElement("div"); s.className = "seen"; s.dataset.i = curInitial();
+  s.title = "Đã xem"; s.setAttribute("aria-label", "Đã xem");
   last.after(s); msgs.scrollTop = 1e9;
 }
 function addReact(emoji){
@@ -689,19 +762,30 @@ function addReact(emoji){
   last.classList.add("has-react");
   last.appendChild(Object.assign(document.createElement("span"), {className:"react", textContent: emoji}));
 }
+function renderIntro(){
+  if(!S) return;
+  const self = S.active === "self", cur = S.profiles.find(p => p.pid === S.active) || {};
+  const full = self ? (cur.name || S.name) : (cur.full || S.name);
+  const txt = !S.notebook_id ? "Bản sao này chưa sẵn sàng. Mở Thiết lập để tạo."
+    : self ? `Bản sao AI học từ ${S.stats ? S.stats.pairs.toLocaleString("vi-VN") + " cặp tin nhắn" : "tin nhắn"} của bạn. Nhắn thử như nhắn với bạn bè.`
+    : `Bản sao AI học từ chat riêng giữa bạn và ${full}. Không phải người thật, có thể bịa.`;
+  msgs.innerHTML = `<div class="intro"><div class="av" style="--c:${colorFor(cur.full || cur.name || S.name)}">${esc(ini(full))}</div>
+    <b>${esc(full)} <span class="ai">AI</span></b><p>${esc(txt)}</p></div>`;
+}
 const typeMs = line => mode === "fast" ? 120 : clamp(500 + line.length * 120, 800, 7000);
-function quota(){ S.used_today = (S.used_today || 0) + 1; $("#quota").textContent = `hôm nay ${S.used_today}/~50 lượt`; }
+function quota(){ S.used_today = (S.used_today || 0) + 1; $("#quota").textContent = `${S.used_today}/50 lượt hôm nay`; }
 
 /* người dùng gửi tin */
 function send(){
   const text = $("#inp").value.trim();
   if(!text) return;
-  if(!S || !S.notebook_id){ bubble("sys e", "Làm xong các bước ở tab Thiết lập trước đã"); return; }
+  if(!S || !S.notebook_id){ bubble("sys e", "Bản sao này chưa sẵn sàng. Mở Thiết lập để tạo."); return; }
   $("#inp").value = ""; autosize();
   userTyping(false); clearTimeout(userTypingTimer);
   clearTimeout(nudgeTimer); nudgedSinceUser = false;
   if(history.length && history[history.length-1].role === "me") gap();
   document.querySelectorAll(".seen").forEach(e => e.remove());
+  stamp();
   text.split("\n").filter(Boolean).forEach(l => bubble("b user", l));
   const last = history[history.length-1];
   if(last && last.role === "user") last.text += "\n" + text; else history.push({role:"user", text});
@@ -786,7 +870,7 @@ async function display(d, kind, my){
       if(mode === "sim" && !unsentUsed && line.length > 4 && Math.random() < Math.min(0.05, (b.unsent_rate || 0.002) * 15)){
         unsentUsed = true;                                     // nhắn xong thu hồi rồi gõ lại
         await sleep(rand(1200, 3000));
-        el.className = "b me unsent"; el.textContent = `${S.name} đã thu hồi một tin nhắn`;
+        el.classList.add("unsent"); el.textContent = `${S.name} đã thu hồi một tin nhắn`;
         typing(true); await sleep(typeMs(line)); typing(false);
         bubble("b me", line);
       }
@@ -822,12 +906,16 @@ $("#inp").addEventListener("input", autosize);
 function resetChat(){
   gen++; clearTimeout(debounce); clearTimeout(nudgeTimer); debounce = null;
   history = []; newChat = true; memo = ""; needReply = false; nudgedSinceUser = false; nudgesTotal = 0;
-  reactedLast = false; unsentUsed = false;
-  msgs.innerHTML = '<div class="empty" id="empty">Nhắn gì đó đi 👋</div>';
+  reactedLast = false; unsentUsed = false; lastStamp = 0;
+  renderIntro();
 }
 $("#newChat").onclick = () => { resetChat(); $("#inp").focus(); };
 
-poll().then(() => { if(S.notebook_id && S.stats) show("chat"); });
+poll().then(() => {
+  const ready = S.profiles.some(p => p.ready);
+  show(ready && S.notebook_id ? "chat" : "setup");
+  if(window.innerWidth <= 760) $("#app").classList.remove("pane-open");  // điện thoại: mở danh sách trước
+});
 </script>
 </body>
 </html>

@@ -220,8 +220,9 @@ def msg_text(m):
     return None
 
 
-def process(paths, out_dir, me=None, log=print):
-    """Đọc export -> ghi out_dir/pairs.jsonl + stats.json. Trả về stats."""
+def process(paths, out_dir, me=None, log=print, dm_only=False):
+    """Đọc export -> ghi out_dir/pairs.jsonl + stats.json. Trả về stats.
+    dm_only: chỉ lấy chat riêng (dùng khi clone người khác: chỉ học từ chat riêng giữa họ và chủ máy)."""
     threads = load_threads(paths, log)
     counts = sender_counts(threads)
     candidates = [n for n, _ in counts.most_common(8)
@@ -285,7 +286,7 @@ def process(paths, out_dir, me=None, log=print):
                 if not is_group:
                     people_dm[b["sender"]] += 1
         mine = [x for x in turns if x["sender"] == me]
-        if len(mine) < 5:
+        if len(mine) < 5 or (dm_only and is_group):
             continue
         per_thread[thread_no[tid]] = {"type": "group" if is_group else "dm", "my_turns": len(mine)}
 
@@ -380,7 +381,8 @@ def process(paths, out_dir, me=None, log=print):
                                                 for l in all_lines) / n_lines, 1),
         "processed_at": datetime.now().isoformat(timespec="seconds"),
         # tên thật chỉ nằm trong stats.json trên máy (để chọn người clone), không bao giờ được up lên
-        "people": [{"name": n, "pairs": c, "dm_pairs": people_dm[n]} for n, c in people_pairs.most_common(60)
+        # clone người khác chỉ học từ chat riêng -> xếp theo số lượt rep trong chat riêng
+        "people": [{"name": n, "pairs": people_pairs[n], "dm_pairs": c} for n, c in people_dm.most_common(60)
                    if n and n != me and n not in ("Facebook user", "Người dùng Facebook") and c >= 100][:40],
     }
 

@@ -133,7 +133,7 @@ class App:
             pass
         today = datetime.date.today().isoformat()
         profiles = [{"pid": k, "name": v.get("name"), "full": v.get("full"), "ready": bool(v.get("notebook_id")),
-                     "self": k == "self"} for k, v in self.s["profiles"].items()]
+                     "self": k == "self", "uploaded_at": v.get("uploaded_at")} for k, v in self.s["profiles"].items()]
         return {"stats": st, "owner": self.s.get("owner"), "account": self.s.get("account"),
                 "export_paths": self.s.get("export_paths") or [],
                 "profiles": profiles, "active": self.pid, "name": self.name,
@@ -149,8 +149,8 @@ class App:
         save_settings(self.s)
 
     # ---------- các bước ----------
-    def _build_profile(self, pid, target, log):
-        stats = fbexport.process(self.s["export_paths"], self.pp(pid=pid), me=target, log=log)
+    def _build_profile(self, pid, target, log, dm_only=False):
+        stats = fbexport.process(self.s["export_paths"], self.pp(pid=pid), me=target, log=log, dm_only=dm_only)
         prof = self.s["profiles"].setdefault(pid, {})
         prof.update(full=stats["me"], name=persona.first_name(stats["me"]))
         with open(self.pp("persona.md", pid=pid), "w", encoding="utf-8") as f:
@@ -180,7 +180,7 @@ class App:
 
         def fn(log):
             log(f"Đang xử lý tin nhắn của {name}...")
-            stats = self._build_profile(pid, name, log)
+            stats = self._build_profile(pid, name, log, dm_only=True)
             if stats["pairs"] < MIN_PAIRS:
                 self.delete_profile(pid)
                 raise RuntimeError(f"{name} chỉ có {stats['pairs']} cặp hỏi-đáp, cần ít nhất {MIN_PAIRS} để bắt chước")
