@@ -20,7 +20,8 @@ SYSTEM_PATTERNS = re.compile(
     r"đã bắt đầu cuộc gọi|cuộc gọi kết thúc|đã bỏ lỡ cuộc gọi|đã trả lời|"
     r"sent an attachment|sent a photo|sent a sticker|reacted .* to your message|"
     r"unsent a message|missed your call|started a call|named the group|"
-    r"changed the group photo|set the nickname|pinned a message|joined the chat|"
+    r"changed the group photo|set the nickname|set your nickname|set (?:his|her|their) own nickname|"
+    r"cleared (?:the|your|his|her|their) nickname|pinned a message|joined the chat|"
     r"reacted .+ to a message|the chat has been named|removed the chat description|"
     r"changed the chat|left the group|added .+ to the group|removed .+ from the group|"
     r"created the group|turned on|turned off|the video chat ended|joined the video chat|"
@@ -349,6 +350,32 @@ def _timeline(months, words, name_toks):
             "first": keys[0], "last": keys[-1]}
 
 
+NICK_RES = [  # (mẫu, ai đặt, đặt cho ai) - "owner" = chủ tài khoản tải file, "sender" = người gửi thông báo
+    (re.compile(r"^You set your nickname to (.+?)\.?$"), "owner", "owner"),
+    (re.compile(r"^You set the nickname for (.+?) to (.+?)\.?$"), "owner", 1),
+    (re.compile(r"^.+? set your nickname to (.+?)\.?$"), "sender", "owner"),
+    (re.compile(r"^.+? set (?:his|her|their) own nickname to (.+?)\.?$"), "sender", "sender"),
+    (re.compile(r"^.+? set the nickname for (.+?) to (.+?)\.?$"), "sender", 1),
+]
+
+
+def _nickname_event(text, sender, owner, others):
+    """'Con chó set your nickname to Gà fo4.' -> ('Duc Vuong', 'Nhật Quân', 'Gà fo4')."""
+    for rx, who, whom in NICK_RES:
+        m = rx.match(text.strip())
+        if not m:
+            continue
+        setter = owner if who == "owner" else sender
+        if whom == 1:  # "for X to Y": X có thể là biệt danh cũ -> nếu không khớp ai thì đoán là người còn lại trong chat riêng
+            target = m.group(1) if m.group(1) in others or m.group(1) == owner else (others[0] if len(others) == 1 else m.group(1))
+            nick = m.group(2)
+        else:
+            target = {"owner": owner, "sender": sender}[whom]
+            nick = m.group(1)
+        return setter, target, nick.strip().strip('"')
+    return None
+
+
 SELF_PRON = ("t", "tao", "tui", "tớ", "mình", "ta")
 OTHER_PRON = ("m", "mày", "ông", "bà", "cậu", "ô", "bồ", "mi")
 
@@ -394,6 +421,8 @@ def process(paths, out_dir, me=None, log=print, dm_only=False):
           "react_emoji": Counter(), "my_turns_dm": 0, "dbl_gaps": [], "dbl_examples": [], "openers": []}
     # ---- dòng thời gian: mỗi tháng [lượt mình, lượt người kia, mình mở chuyện, người kia mở chuyện]; từ khoá theo nửa năm ----
     tl_month = defaultdict(lambda: [0, 0, 0, 0])
+    owner_acc = candidates[0]  # chủ tài khoản tải file (người gửi nhiều nhất)
+    nicknames = []
     tl_words = defaultdict(Counter)
     name_toks = set()
     for tid, t in threads.items():
@@ -406,6 +435,11 @@ def process(paths, out_dir, me=None, log=print, dm_only=False):
                     bh["unsent"] += 1
             if m.get("is_unsent"):
                 continue
+            raw_c = fix(m.get("content")) or ""
+            if "nickname" in raw_c and len(t["participants"]) == 2:
+                ev = _nickname_event(raw_c, sender, owner_acc, [x for x in t["participants"] if x != owner_acc])
+                if ev:
+                    nicknames.append({"ts": m["timestamp_ms"], "thread": tid, "setter": ev[0], "target": ev[1], "nick": ev[2]})
             txt = msg_text(m)
             if not txt:
                 continue
@@ -532,6 +566,9 @@ def process(paths, out_dir, me=None, log=print, dm_only=False):
         "top_words": tok_c.most_common(80),
         "top_bigrams": [(" ".join(k), v) for k, v in Counter(zip(tokens, tokens[1:])).most_common(40)],
         "pronouns": _pronouns(tok_c),
+        # biệt danh đặt trong các chat riêng có "TÔI" (dữ kiện chính xác từ thông báo của Messenger)
+        "nicknames": [dict(n, date=time.strftime("%m/%Y", time.localtime(n["ts"] / 1000))) for n in sorted(nicknames, key=lambda n: n["ts"])
+                      if me in (n["setter"], n["target"]) and thread_no.get(n["thread"]) in per_thread],
         "top_one_word_replies": Counter(l.lower() for l in all_lines if len(TOKEN_RE.findall(l)) == 1).most_common(30),
         "curse_counts": {w: tok_c[w] for w in CURSES if tok_c[w]},
         "curse_per_100_lines": round(100 * sum(tok_c[w] for w in CURSES) / n_lines, 2),

@@ -7,7 +7,7 @@ MAX_SOURCES = 45  # NotebookLM free cho 50 nguồn/notebook, chừa chỗ cho fi
 
 def rebuild(pairs):
     """Các cặp (context -> reply) liên tiếp của 1 đoạn chat -> hội thoại liền mạch, bỏ phần lặp."""
-    lines, real, month = [], [], None  # real: chỉ các dòng hội thoại (không tính mốc tháng) để dò phần lặp
+    lines, real, month, day = [], [], None, None  # real: chỉ các dòng hội thoại (không tính mốc) để dò phần lặp
     for p in pairs:
         ctx = p["context"]
         if real and real[-1] in ctx:
@@ -17,11 +17,16 @@ def rebuild(pairs):
             while k and ctx[:k] != real[-k:]:
                 k -= 1
             new = ctx[k:]
-        if p.get("ts"):  # mốc tháng để NotebookLM biết chuyện nào cũ, chuyện nào gần đây
-            m = time.strftime("%m/%Y", time.localtime(p["ts"] / 1000))
+        if p.get("ts"):  # mốc tháng + mốc ngày, để NotebookLM ghi đúng chuyện xảy ra hôm nào
+            lt = time.localtime(p["ts"] / 1000)
+            m = time.strftime("%m/%Y", lt)
             if m != month:
                 lines.append(f"--- tháng {m} ---")
                 month = m
+            d = time.strftime("%d/%m/%Y", lt)
+            if d != day:
+                lines.append(f"--- ngày {d} ---")
+                day = d
         new = new + ["TÔI: " + " / ".join(p["reply"])]
         lines += new
         real += new
@@ -96,7 +101,7 @@ def build(pairs_path, out_dir, about_text, name, min_kb=350):
         os.remove(old)
     head = (f"Tin nhắn Messenger thật của {name}. Dòng 'TÔI:' là {name} nói, các tin liền nhau ngăn bằng ' / '. "
             "Tên người khác đã được ẩn danh (NgườiN). '(... một lúc sau ...)' = cách nhau lâu. "
-            "'--- tháng MM/YYYY ---' là mốc thời gian.\n")
+            "'--- tháng MM/YYYY ---' và '--- ngày DD/MM/YYYY ---' là mốc thời gian của các tin ngay sau nó.\n")
     counts = defaultdict(int)
     for kind, blks in files:
         counts[kind] += 1

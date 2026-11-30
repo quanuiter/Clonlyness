@@ -327,7 +327,11 @@ class App:
         nb = self.prof.get("notebook_id")
         if not nb:
             raise RuntimeError("Tạo bản sao (bước 3) trước đã")
-        tl = self._stats().get("timeline")
+        st_all = self._stats()
+        tl = st_all.get("timeline")
+        if tl:  # biệt danh: đổi tên thật sang tên gọi cho hồ sơ dễ đọc
+            fn_ = persona.first_name
+            tl = dict(tl, _nicknames=[dict(n, setter=fn_(n["setter"]), target=fn_(n["target"])) for n in st_all.get("nicknames", [])])
         if not tl:
             raise RuntimeError("Dữ liệu cũ chưa có mốc thời gian: làm lại bước 1 (Xử lý tin nhắn) rồi Cập nhật bản sao")
         pid, name = self.pid, self.name

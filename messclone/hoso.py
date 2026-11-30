@@ -62,16 +62,22 @@ def _in_period(p):
 
 
 LEVELS = {  # mức chi tiết: số giai đoạn tối đa, độ dài mỗi giai đoạn, độ dài tổng quan
-    "vua": {"periods": 6, "words": "300 đến 450", "summary": "250 đến 350"},
-    "chitiet": {"periods": 12, "words": "500 đến 800", "summary": "350 đến 500"},
+    "vua": {"periods": 6, "words": "250 đến 400", "summary": "250 đến 350"},
+    "chitiet": {"periods": 12, "words": "400 đến 650", "summary": "350 đến 500"},
 }
 
 
 def questions(name, partner, ps, level="vua"):
     L = LEVELS.get(level, LEVELS["vua"])
     rules = ("Chỉ dựa vào tin nhắn trong nguồn, không suy đoán, không bịa; chuyện không chắc thì bỏ qua. "
-             "Tên người khác đã ẩn danh (NgườiN), cứ giữ nguyên. Viết tiếng Việt, cụ thể (ai, làm gì, khi nào, kết quả ra sao), "
-             "tránh câu chung chung kiểu 'hai người thân thiết'. Được trích nguyên văn vài câu ngắn đặc trưng. ")
+             "Tên người khác đã ẩn danh (NgườiN), cứ giữ nguyên, không đoán tên thật. Viết tiếng Việt, cụ thể (ai, làm gì), "
+             "tránh câu chung chung kiểu 'hai người thân thiết'. "
+             "Mỗi chuyện trong phần diễn biến bắt đầu bằng ngày lấy từ mốc '--- ngày DD/MM/YYYY ---' ngay trước tin đó (ghi dd/mm), "
+             "và kèm một câu trích nguyên văn ngắn trong ngoặc kép để kiểm chứng được. "
+             "Chỉ ghi chuyện có mốc ngày nằm trong khoảng được hỏi; chuyện ngoài khoảng thì bỏ. "
+             "Không thêm lý do, cảm xúc hay kết quả mà tin nhắn không nói rõ. "
+             "Tin chuyển tiếp hoặc dán từ nơi khác (thông báo lớp, đề bài, bài báo) không phải lời nhờ vả hay ý kiến riêng của người gửi. "
+             "Viết tắt và tiếng lóng dễ hiểu nhầm (vd 'tin' thường là môn Tin học); không chắc nghĩa thì trích nguyên văn thay vì diễn giải. ")
     qs = []
     for p in ps:
         when = f"từ {_vn(p['from'])} đến {_vn(p['to'])}"
@@ -127,6 +133,14 @@ def _numbers(name, partner, tl):
         by_year[ym[:4]][0] += r[0]
         by_year[ym[:4]][1] += r[1]
     lines.append("- Theo năm: " + "; ".join(f"{y}: {_num(a + b)} lượt" for y, (a, b) in sorted(by_year.items())) + ".")
+    nick = []
+    for n in tl.get("_nicknames") or []:  # bỏ lần đặt trùng liền nhau, giữ tối đa 20 lần gần nhất
+        if not nick or (nick[-1]["nick"], nick[-1]["target"]) != (n["nick"], n["target"]):
+            nick.append(n)
+    nick = nick[-20:]
+    if nick:
+        lines.append("- Biệt danh đặt trong chat (theo thông báo của Messenger): " + "; ".join(
+            f"{n['date']} {n['setter']} đặt cho {'chính mình' if n['setter'] == n['target'] else n['target']} là \"{n['nick']}\"" for n in nick) + ".")
     words = {"dày": "nhắn rất dày", "đều": "nhắn đều", "thưa": "nhắn thưa", "im": "gần như không nhắn"}
     ph = [p for p in tl.get("phases", []) if p["kind"] != "đều" or p["turns"] > tl.get("median_turns", 0) * 3]
     if ph:
