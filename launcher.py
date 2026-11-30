@@ -5,8 +5,8 @@ import traceback
 try:
     from messclone.__main__ import run
     run()
-except KeyboardInterrupt:
-    pass
+except (KeyboardInterrupt, SystemExit):
+    raise
 except BaseException:
     # lỗi lúc khởi động: giữ cửa sổ lại cho người dùng đọc/chụp lỗi, thay vì tắt cái rụp
     traceback.print_exc()
