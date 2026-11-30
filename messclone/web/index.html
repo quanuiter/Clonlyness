@@ -598,7 +598,7 @@ $("#doLogin").onclick = () => run("/api/login", {}, "#err2");
 $("#doLoginFresh").onclick = () => run("/api/login", {fresh:true}, "#err2");
 $("#next2").onclick = () => goStep(3);
 $("#doUpload").onclick = async () => {  // bước 3 luôn là bản sao của chính bạn
-  if(S.active !== "self"){ await api("/api/select", {pid:"self"}); resetChat(); }
+  if(S.active !== "self"){ saveChat(); await api("/api/select", {pid:"self"}); S.active = "self"; loadChat(); }
   run("/api/upload", {}, "#err3");
 };
 $("#goChat").onclick = () => show("chat");
@@ -688,7 +688,7 @@ function askClone(name){
 }
 async function selectProfile(pid){
   if(S && pid === S.active){ show("chat"); return; }
-  await api("/api/select", {pid}); resetChat(); await poll(); show("chat");
+  saveChat(); await api("/api/select", {pid}); await poll(); loadChat(); show("chat");
 }
 document.addEventListener("click", async e => {
   const b = e.target.closest("[data-act]"); if(!b) return;
@@ -763,7 +763,7 @@ $("#delClone").onclick = async () => {
   if(!confirm(`Xoá bản sao ${p.full || p.name}?\n\nXoá dữ liệu trên máy và cả notebook trên NotebookLM. Không hoàn tác được; muốn dùng lại thì bấm Clone lại.`)) return;
   try{ await api("/api/delete_profile", {pid: p.pid, remote: true}); }
   catch(e){ bubble("sys e", e.message); return; }
-  resetChat(); await poll();
+  resetChat(); await poll(); loadChat();
   show(S.profiles.some(x => x.ready) && S.notebook_id ? "chat" : "setup");
 };
 
@@ -890,7 +890,7 @@ async function poll(){
   if(prev === "login" && !S.task.running && !S.task.error && S.account){ step = 3; }
   render();
   if(S.task.running) setTimeout(poll, 800);
-  else if((prev === "upload" || prev === "clone") && !S.task.error && S.task.name === prev){ resetChat(); show("chat"); }
+  else if((prev === "upload" || prev === "clone") && !S.task.error && S.task.name === prev){ loadChat(); show("chat"); }
   lastTask = S.task.running ? S.task.name : null;
 }
 
@@ -939,22 +939,41 @@ function lastBubble(){
   while(n && (n.classList.contains("typing") || n.classList.contains("seen"))) n = n.previousElementSibling;
   return n && n.classList.contains("b") ? n : null;
 }
-function bubble(cls, text){
+function bubble(cls, text, box = null, initial = null){
+  // box: khung chat KHÔNG đang mở (cất câu trả lời về muộn vào đoạn chat đã lưu của bản sao khác)
   const d = document.createElement("div"); d.className = cls; d.textContent = text;
   if(/^(\p{Extended_Pictographic}(\uFE0F|\u200D\p{Extended_Pictographic})*){1,3}$/u.test(text.trim())) d.classList.add("big");  // emoji một mình: to, không bong bóng
   if(text.trim() === "👍"){ d.classList.add("likebig"); d.setAttribute("aria-label", "👍"); d.innerHTML = '<svg class="i f"><use href="#i-like"/></svg>'; }
   const side = /\buser\b/.test(cls) ? "user" : /\bme\b/.test(cls) ? "me" : null;
-  const prev = lastBubble();
+  const prev = box ? box.lastElementChild : lastBubble();
   if(side && prev && prev.classList.contains(side)){  // tin liền nhau cùng người -> dính thành nhóm
     prev.classList.add("more"); prev.classList.remove("tail"); d.classList.add("cont");
   }
-  if(side === "me"){ d.classList.add("tail"); d.dataset.i = curInitial(); }
+  if(side === "me"){ d.classList.add("tail"); d.dataset.i = initial || curInitial(); }
   if(side){
     d.dataset.t = text;
     const rb = document.createElement("button"); rb.className = "rbtn"; rb.type = "button"; rb.title = "Trả lời"; rb.textContent = "↩";
     rb.setAttribute("aria-label", "Trả lời tin này"); d.appendChild(rb);
   }
+  if(box){ box.appendChild(d); return d; }
   place(d); return d;
+}
+function deliverLate(pid, d){
+  // câu trả lời về lúc người dùng đã chuyển sang bản sao khác: cất vào đoạn chat của bản sao đó (khỏi tốn lượt hỏi lại)
+  const sv = chats[pid]; if(!sv) return;
+  if(d.memo) sv.memo = d.memo;
+  sv.newChat = false;
+  if(d.told && !(sv.told || []).includes(d.told)) sv.told = (sv.told || []).concat([d.told]);
+  if(d.lines && d.lines.length){
+    const p = S.profiles.find(x => x.pid === pid) || {};
+    const box = document.createElement("div"); box.innerHTML = sv.html;
+    const g = document.createElement("div"); g.className = "gap"; box.appendChild(g);
+    d.lines.forEach(l => bubble("b me", l, box, ini(p.full || p.name || "?")));
+    sv.html = box.innerHTML;
+    sv.history = sv.history.concat([{role:"me", text: d.lines.join("\n")}]);
+    lastMsg[pid] = {text: d.lines[d.lines.length - 1], t: Date.now()}; renderSide();
+  }
+  try{ localStorage.setItem(chatKey(pid), JSON.stringify(sv)); }catch(e){}
 }
 function gap(){ const g = document.createElement("div"); g.className = "gap"; place(g); }
 function typing(on){
@@ -1015,10 +1034,11 @@ function send(){
   }
   text.split("\n").filter(Boolean).forEach(l => bubble("b user", l));
   if(inflight || displaying){   // bản sao đang soạn/gõ dở: cứ để nó gửi xong câu đó, rồi mới đọc tin mới (không bỏ, không tốn thêm lượt)
-    pendingUser.push(msg); needReply = true; return;
+    pendingUser.push(msg); needReply = true; saveChat(); return;
   }
   const last = history[history.length-1];
   if(last && last.role === "user") last.text += "\n" + msg; else history.push({role:"user", text: msg});
+  saveChat();
   scheduleReply();
 }
 // chờ người dùng nhắn xong cả cụm mới rep: ô nhập trống thì 3 giây; còn chữ đang gõ dở mà ngừng thì 5-10 giây
@@ -1056,19 +1076,27 @@ async function startTurn(kind, idleMin = 0){
   if(pre){ await sleep(pre); if(my !== gen){ clearTimeout(seenTimer); return; } }
   if(kind === "reply" && mode === "fast") typing(true);
   inflight = true;
-  const cid = chatId;
+  let cid = chatId; const pid = S.active, ep = epoch[pid] || 0;
+  waiting[pid] = true;
   let d;
   try{
     d = await api("/api/chat", {history, new_chat: newChat, memo, kind, allow_seen: allowSeen, idle_min: idleMin, who: whoFor(), told});
     quota();
   }catch(e){
-    clearTimeout(seenTimer); typing(false); inflight = false;
+    waiting[pid] = false;
+    clearTimeout(seenTimer);
+    if(cid !== chatId) return;                     // lỗi của cuộc chat đã rời đi: đừng hiện sang bản sao khác
+    typing(false); inflight = false;
     bubble("sys e", e.message);
     flushPending();
     return;
   }
-  inflight = false;
-  if(cid !== chatId){ typing(false); return; }   // đã bấm Chat mới / đổi bản sao trong lúc chờ: bỏ câu của cuộc chat cũ
+  inflight = false; waiting[pid] = false;
+  if(cid !== chatId){
+    if((epoch[pid] || 0) !== ep) return;         // đã bấm Chat mới: bỏ câu của cuộc chat cũ
+    if(pid !== S.active){ deliverLate(pid, d); return; }   // đang mở bản sao khác: cất vào đoạn chat của bản sao này
+    cid = chatId;                                // đã chuyển đi rồi quay lại trong lúc chờ: vẫn là cuộc chat này, hiện bình thường
+  }
   newChat = false; memo = d.memo || memo;
   if(d.told && !told.includes(d.told)) told.push(d.told);   // chuyện cũ đã kể trong cuộc chat này
   if(mode === "sim" && kind === "reply"){
@@ -1089,6 +1117,7 @@ function flushPending(){  // tin người dùng nhắn chen trong lúc bản sao
 
 async function display(d, kind, my){
   displaying = true;
+  const cid = chatId, pid = S.active, shown = [];
   try{
     let react = d.react;
     if(react && reactedLast && d.lines.length) react = null;   // không thả cảm xúc 2 lượt liền
@@ -1110,8 +1139,10 @@ async function display(d, kind, my){
       const between = i && mode === "sim" ? clamp(sampleQ(b.burst_gap_s, 3), 0.4, 12) * 1000 : 0;
       // Nhanh: tin đầu hiện ngay; từ tin thứ 2 vẫn có một nhịp "đang nhập" ngắn theo độ dài tin
       await sleep(mode === "fast" ? (i ? clamp(450 + line.length * 25, 600, 1400) : 150) : Math.max(typeMs(line), between));
+      if(cid !== chatId) break;                                // đã chuyển sang bản sao khác giữa chừng
       typing(false);
       const el = bubble("b me", line);
+      shown.push(line);
       if(mode === "sim" && !unsentUsed && line.length > 4 && Math.random() < Math.min(0.05, (b.unsent_rate || 0.002) * 15)){
         unsentUsed = true;                                     // nhắn xong thu hồi rồi gõ lại
         await sleep(rand(1200, 3000));
@@ -1120,11 +1151,22 @@ async function display(d, kind, my){
         bubble("b me", line);
       }
     }
+    if(cid !== chatId){
+      // mấy tin đã kịp hiện vẫn thuộc cuộc chat cũ: ghi vào lịch sử đã lưu của bản sao đó (khung chat đã lưu sẵn có chúng)
+      const sv = chats[pid];
+      if(sv && shown.length){
+        sv.history = sv.history.concat([{role:"me", text: shown.join("\n")}]);
+        try{ localStorage.setItem(chatKey(pid), JSON.stringify(sv)); }catch(e){}
+      }
+      return;
+    }
     history.push({role:"me", text: (d.reply_to ? `[trả lời tin của bạn: "${d.reply_to.slice(0, 120)}"] ` : "") + d.lines.join("\n")});
     lastMsg[S.active] = {text: d.lines[d.lines.length - 1], t: Date.now()}; renderSide();
     lastClone = Date.now();
   }finally{
+    if(cid !== chatId) return;                                 // cuộc chat này đã rời đi: không đụng tới cuộc chat đang mở
     displaying = false; typing(false);
+    saveChat();
     if(flushPending() || needReply){ needReply = false; scheduleReply(); }
     else scheduleNudge();
   }
@@ -1165,17 +1207,51 @@ $("#inp").addEventListener("input", () => $("#send").classList.toggle("typed", !
 $("#inp").addEventListener("keydown", e => { if(e.key === "Enter" && !e.shiftKey){ e.preventDefault(); send(); } });
 function autosize(){ const i = $("#inp"); i.style.height = "42px"; i.style.height = Math.min(140, i.scrollHeight) + "px"; }
 $("#inp").addEventListener("input", autosize);
-function resetChat(){
+function stopTurn(){   // huỷ lượt đang chờ/đang soạn của cuộc chat hiện tại (câu trả lời về muộn sẽ bị bỏ)
   chatId++; pendingUser = []; if(typeof setReply === "function") setReply(null);
   gen++; clearTimeout(debounce); clearTimeout(nudgeTimer); debounce = null;
-  history = []; newChat = true; memo = ""; told = []; needReply = false; nudgedSinceUser = false; nudgesTotal = 0;
-  reactedLast = false; unsentUsed = false; lastStamp = 0;
+  needReply = false; nudgedSinceUser = false; nudgesTotal = 0; reactedLast = false; unsentUsed = false;
+  inflight = false; displaying = false;
+}
+function resetChat(){  // Chat mới: xoá hẳn đoạn chat của bản sao đang mở
+  stopTurn();
+  if(S && S.active) epoch[S.active] = (epoch[S.active] || 0) + 1;
+  history = []; newChat = true; memo = ""; told = []; lastStamp = 0;
+  if(S && S.active){ delete chats[S.active]; try{ localStorage.removeItem(chatKey(S.active)); }catch(e){} }
   renderIntro();
+}
+
+/* mỗi bản sao giữ đoạn chat riêng: tự lưu sau mỗi tin (cả trên trình duyệt), chuyển qua lại / tạo bản sao khác không mất */
+const chats = {}, chatKey = pid => "mc_chat_" + pid;
+const epoch = {}, waiting = {};   // epoch: số lần bấm Chat mới; waiting: bản sao nào đang chờ câu trả lời
+function saveChat(){
+  if(!S || !S.active) return;
+  if(!history.length){ delete chats[S.active]; try{ localStorage.removeItem(chatKey(S.active)); }catch(e){} return; }
+  const box = msgs.cloneNode(true);
+  box.querySelectorAll(".typing").forEach(e => e.remove());
+  const d = {html: box.innerHTML, history, memo, told, newChat, lastStamp};
+  chats[S.active] = d;
+  try{ localStorage.setItem(chatKey(S.active), JSON.stringify(d)); }catch(e){}   // đầy bộ nhớ trình duyệt thì vẫn giữ trong phiên
+}
+function loadChat(){   // mở đoạn chat đã lưu của bản sao đang chọn (chưa có thì màn chào)
+  stopTurn();
+  let d = S && chats[S.active];
+  if(!d && S){ try{ d = JSON.parse(localStorage.getItem(chatKey(S.active)) || "null"); }catch(e){ d = null; } }
+  if(d && d.history && d.history.length){
+    msgs.innerHTML = d.html; history = d.history; memo = d.memo || ""; told = d.told || [];
+    newChat = !!d.newChat; lastStamp = d.lastStamp || 0;
+    renderIntroIfEmpty(); msgs.scrollTop = 1e9;
+    if(history[history.length - 1].role === "user" && !waiting[S.active]) scheduleReply();   // tin cuối chưa được trả lời (vd đổi bản sao lúc đang chờ)
+  }else{
+    history = []; newChat = true; memo = ""; told = []; lastStamp = 0;
+    renderIntro();
+  }
 }
 $("#newChat").onclick = () => { resetChat(); $("#inp").focus(); };
 
 poll().then(() => {
   const ready = S.profiles.some(p => p.ready);
+  if(ready && S.notebook_id) loadChat();   // mở lại app vẫn thấy đoạn chat cũ
   show(ready && S.notebook_id ? "chat" : "setup");
   if(window.innerWidth <= 760) $("#app").classList.remove("pane-open");  // điện thoại: mở danh sách trước
 });

@@ -247,7 +247,8 @@ class NLM:
                      + (f"[Dạo này của {name} (theo hồ sơ): {now}]\n" if now else "")
                      + (f"[Người đang nhắn với {name}: {who}. Trả lời đúng theo mối quan hệ này; người lạ hoặc mới quen thì "
                         f"chưa biết nhau, không gọi tên/biệt danh, không nhắc chuyện riêng hai người.]\n" if who else "")
-                     + head + "\n".join(ctx))
+                     + head)
+        chat_pre = chat_part   # phần đầu cố định; các tin chat (ctx) ghép vào lúc dựng, thiếu chỗ thì bỏ tin cũ nhất
 
         if kind == "nudge":
             tail = (
@@ -281,20 +282,24 @@ class NLM:
                 + (f' Nếu {name} thật sẽ seen rồi để đó không rep thì trả "lines": [] và "react": null.' if allow_seen else
                    ' Ngoài trường hợp chỉ thả cảm xúc, luôn có ít nhất 1 tin trong "lines".'))
 
-        def mem_txt(m, n_ctx=2):
+        def mem_txt(m, body_max=300):
             when = _t.strftime("tháng %m/%Y", _t.localtime(m["ts"] / 1000)) if m.get("ts") else "không rõ lúc nào"
-            ctx_ = " / ".join(l.split(": ", 1)[-1] for l in (m.get("context") or [])[-n_ctx:])[:160]
+            ctx_ = " / ".join(l.split(": ", 1)[-1] for l in (m.get("context") or [])[-1:])[:90]
             body = " / ".join(m["text"])
-            body = body if len(body) <= 420 else body[:420] + " …"
-            return f"[{m['id']}] ({when}; lúc đó đang nói về: {ctx_}) {name} kể: {body}"
-        mem_block = ""
-        if memories or last_told:
-            mem_block = (f"\n\nChuyện thật {name} từng kể/tâm sự, gần với chuyện đang nói (chỉ dùng NẾU thật sự hợp, "
-                         f"không hợp thì bỏ qua; đây là chuyện CŨ, kể thì nói đúng là hồi đó):\n"
-                         + "\n".join(mem_txt(m) for m in memories))
+            body = body if len(body) <= body_max else body[:body_max] + " …"
+            return f"[{m['id']}] ({when}; đang nói về: {ctx_}) {name} kể: {body}"
+
+        def mem_block_of(n_mem):
+            """Mục kỷ niệm với n_mem đoạn (câu hỏi gửi NotebookLM có giới hạn ~5000 byte nên phải co giãn được)."""
+            ms = list(memories)[:n_mem]
+            if not ms and not last_told:
+                return ""
+            out = (f"\n\nChuyện thật {name} từng kể/tâm sự, gần với chuyện đang nói (chỉ dùng NẾU thật sự hợp, "
+                   f"không hợp thì bỏ qua; đây là chuyện CŨ, kể thì nói đúng là hồi đó):\n" + "\n".join(mem_txt(m) for m in ms))
             if last_told:
-                mem_block += (f"\n(Lượt trước {name} vừa kể chuyện {last_told['id']}: {mem_txt(last_told, 1)} - "
-                              "người kia hỏi thêm thì kể tiếp chi tiết, đừng kể lại từ đầu.)")
+                out += (f"\n(Lượt trước {name} vừa kể chuyện {last_told['id']}: {mem_txt(last_told, 400)} - "
+                        "người kia hỏi thêm thì kể tiếp chi tiết, đừng kể lại từ đầu.)")
+            return out
         if memories and kind != "nudge":
             tail += (f" Cách người thật chia sẻ: nghe trước. Người kia đang buồn/đang kể chuyện của họ thì hỏi han, đồng cảm "
                      f"trước, đừng giành lời kể chuyện mình. {name} chỉ kể chuyện của mình khi thật sự giống hoàn cảnh hoặc "
@@ -309,9 +314,28 @@ class NLM:
                     f"Vài lần {name} thật rep trong tình huống na ná (để bắt giọng, đừng chép nếu không hợp):")
         pool = [fmt_pair(p) for p in (nudge_examples if kind == "nudge" else examples)]
 
-        def build(max_ex):
-            # NotebookLM từ chối câu hỏi quá dài (~vài nghìn byte) -> nhét ví dụ tới khi chạm ngân sách
-            budget = self.Q_BUDGET - len((chat_part + mem_block + tail).encode("utf-8"))
+        B = lambda x: len(x.encode("utf-8"))
+
+        def build(max_ex, n_mem, cap=None):
+            # NotebookLM từ chối câu hỏi quá dài (~5000 byte). Thứ tự ưu tiên: phần đầu + yêu cầu (bắt buộc) > tin chat
+            # gần nhất > kỷ niệm > ví dụ. Tin chat cũ nhất bị bỏ trước (đã có ghi nhớ giữ ý chính).
+            mem_block = mem_block_of(n_mem)
+            fixed = B(chat_pre) + B(tail) + 50
+            room = (cap or self.Q_BUDGET) - fixed
+            keep = []
+            for line in reversed(ctx):                       # luôn giữ tin mới nhất, cắt bớt nếu một tin quá dài
+                line = line if B(line) <= 1200 else line[:350] + " … " + line[-350:]
+                if keep and B(line) + 1 > room - min(B(mem_block), 1500):
+                    break
+                keep.insert(0, line)
+                room -= B(line) + 1
+            if B(mem_block) > room:                          # không đủ chỗ cho kỷ niệm -> bớt dần
+                while n_mem > 0 and B(mem_block) > room:
+                    n_mem -= 1
+                    mem_block = mem_block_of(n_mem)
+                if B(mem_block) > room:
+                    mem_block = ""
+            budget = room - B(mem_block)
             exs = []
             for s in pool[:max_ex]:
                 s = s if len(s) <= 500 else s[:250] + " … " + s[-200:]
@@ -320,7 +344,7 @@ class NLM:
                 exs.append(s)
                 budget -= len(s.encode("utf-8")) + 2
             mid = f"\n\n{ex_title}\n\n" + "\n\n".join(exs) if exs else ""
-            return chat_part[-self.Q_BUDGET:] + mem_block + mid + tail
+            return chat_pre + "\n".join(keep) + mem_block + mid + tail
 
         async def go():
             from notebooklm import ChatError
@@ -332,11 +356,12 @@ class NLM:
                         await c.chat.delete_conversation(nb_id, cid)
                 except Exception:
                     pass
-            for max_ex in (8, 3, 0):  # bị từ chối vì dài -> bớt ví dụ rồi thử lại
+            tries = [(8, 3), (3, 2), (0, 1), (0, 0)]   # bị từ chối vì dài -> bớt ví dụ, bớt kỷ niệm rồi thử lại
+            for i, (max_ex, n_mem) in enumerate(tries):
                 try:
-                    return await c.chat.ask(nb_id, build(max_ex))
+                    return await c.chat.ask(nb_id, build(max_ex, n_mem, self.Q_BUDGET - 700 * i))
                 except ChatError as e:
-                    if "status 3" not in str(e) or max_ex == 0:
+                    if "status 3" not in str(e) or i == len(tries) - 1:
                         raise
 
         res = self.run(go(), 400)
