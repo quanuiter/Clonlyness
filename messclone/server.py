@@ -250,9 +250,10 @@ class App:
                 log("Kiểm tra cookie có sẵn...")
                 acc = self.nlm.check()
                 if acc:
+                    self.nlm.reset()  # bỏ phiên cũ app đang giữ, lần sau dùng cookie mới nhất
                     self.s["account"] = acc
                     save_settings(self.s)
-                    return log(f"Đã đăng nhập sẵn: {acc}")
+                    return log(f"Phiên đăng nhập vẫn còn: {acc}")
             log("Đã mở trình duyệt, hãy đăng nhập Google trong cửa sổ đó (tự đóng khi xong)...")
             r = subprocess.run(login_cmd(fresh), capture_output=True, text=True, encoding="utf-8", errors="replace",
                                env={**os.environ, "PYTHONUTF8": "1"})

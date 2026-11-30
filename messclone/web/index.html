@@ -596,11 +596,7 @@ $("#hoso").oninput = () => $("#hoso").dataset.touched = 1;
 $("#facts").oninput = () => $("#facts").dataset.touched = 1;
 $("#factsToAbout").onclick = () => {
   const f = $("#facts").value.trim(); if(!f) return;
-  $("#about").value = $("#about").value.trimEnd() + "
-
-## Từ tin nhắn (đã kiểm chứng)
-" + f + "
-";
+  $("#about").value = $("#about").value.trimEnd() + "\n\n## Từ tin nhắn (đã kiểm chứng)\n" + f + "\n";
   $("#about").dataset.touched = 1; $("#about").focus();
   $("#s4info").textContent = "Đã chèn, nhớ bấm Lưu";
 };
@@ -786,7 +782,7 @@ function render(){
   // bước 2
   $("#acctRow").innerHTML = S.account ? `<span class="acct">${icon("check")}Đã đăng nhập ${esc(S.account)}</span>` : "";
   $("#acctRow").style.display = S.account ? "" : "none";
-  $("#doLogin").style.display = S.account ? "none" : "";
+  $("#doLogin").textContent = S.account ? "Đăng nhập lại" : "Đăng nhập";
   $("#doLoginFresh").style.display = S.account ? "" : "none";
   $("#next2").style.display = S.account ? "" : "none";
   ["#doLogin","#doLoginFresh"].forEach(s => $(s).disabled = busy);
