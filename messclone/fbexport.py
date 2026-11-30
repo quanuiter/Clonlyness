@@ -30,6 +30,7 @@ CURSES = ["đm", "dm", "đkm", "đcm", "dcm", "vl", "vcl", "vkl", "vãi", "đéo
           "lồn", "lol", "cặc", "cc", "clm", "đmm", "vđ", "ml", "cl", "fuck", "shit", "wtf"]
 EMOJI_RE = re.compile("[\U0001F300-\U0001FAFF\U00002600-\U000027BF\U0001F1E6-\U0001F1FF]")
 PHONE_RE = re.compile(r"(\+84|\b0)\d[\d .-]{7,11}\d\b")
+LONGNUM_RE = re.compile(r"(?<![\d.,])\d(?:[ .-]?\d){7,18}(?![\d.,])")
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 URL_RE = re.compile(r"https?://\S+|www\.\S+")
 TOKEN_RE = re.compile(r"[\wÀ-ỹ]+", re.U)
@@ -57,36 +58,60 @@ def _expand(paths):
         if not os.path.exists(p):
             raise ExportError(f"Không thấy: {p}")
         if os.path.isdir(p):
-            zips = glob.glob(os.path.join(p, "*.zip"))
-            has_json = next(glob.iglob(os.path.join(p, "**", "message_*.json"), recursive=True), None)
-            out += [p] if has_json else zips
-            if not has_json and not zips:
-                out.append(p)
+            # thư mục có thể chứa cả bản đã giải nén lẫn các file .zip (vd bản chat mã hoá messages.zip):
+            # đọc cả hai, bỏ zip nào đã có thư mục giải nén cùng tên bên cạnh
+            subdirs = {d.lower() for d in os.listdir(p) if os.path.isdir(os.path.join(p, d))}
+            zips = [z for z in glob.glob(os.path.join(p, "*.zip"))
+                    if os.path.splitext(os.path.basename(z))[0].lower() not in subdirs]
+            out.append(p)
+            out += zips
         else:
             out.append(p)
     return out
 
 
+SECURE_PREFIX = "secure::"   # đoạn chat từ bản tải "bộ nhớ chat mã hoá" (Message storage / secure storage)
+OWNER_FALLBACK = "Tôi"
+
+
+def _is_secure_json(raw):
+    """Bản tải chat mã hoá đầu cuối: mỗi đoạn chat 1 file Tên_số.json, có participants/threadName/messages."""
+    head = raw[:4000]
+    return b'"threadName"' in head and b'"participants"' in head and b'"messages"' in head
+
+
 def iter_message_files(paths):
-    """-> (id đoạn chat, nội dung JSON) cho mọi file message_N.json, kể cả nằm trong zip."""
+    """-> (id đoạn chat, nội dung JSON) cho mọi file tin nhắn, kể cả nằm trong zip.
+    Gồm file message_N.json của bản tải Facebook thường, và file Tên_số.json của bản tải chat mã hoá (id có tiền tố secure::)."""
     html_seen = False
     for p in _expand(paths):
         if os.path.isdir(p):
-            for f in glob.iglob(os.path.join(p, "**", "message_*.*"), recursive=True):
-                if f.endswith(".html"):
+            for f in glob.iglob(os.path.join(p, "**", "*.*"), recursive=True):
+                g = f.replace("\\", "/")
+                if g.endswith(".html") and "/message_" in g:
                     html_seen = True
-                m = MSG_FILE_RE.search(f.replace("\\", "/"))
+                m = MSG_FILE_RE.search(g)
                 if m:
                     with open(f, "rb") as fh:
                         yield m.group(1), fh.read()
+                elif g.endswith(".json") and os.path.getsize(f) < 200_000_000:
+                    with open(f, "rb") as fh:
+                        raw = fh.read()
+                    if _is_secure_json(raw):
+                        yield SECURE_PREFIX + os.path.basename(g)[:-5], raw
         elif zipfile.is_zipfile(p):
             with zipfile.ZipFile(p) as z:
-                for name in z.namelist():
+                for info in z.infolist():
+                    name = info.filename
                     if name.endswith(".html") and "/message_" in name:
                         html_seen = True
                     m = MSG_FILE_RE.search(name)
                     if m:
                         yield m.group(1), z.read(name)
+                    elif name.endswith(".json") and info.file_size < 200_000_000:
+                        raw = z.read(name)
+                        if _is_secure_json(raw):
+                            yield SECURE_PREFIX + name.rsplit("/", 1)[-1][:-5], raw
         else:
             raise ExportError(f"Không phải thư mục hay file .zip: {p}")
     if html_seen:
@@ -94,29 +119,33 @@ def iter_message_files(paths):
 
 
 def inspect(paths):
-    """Kiểm tra nhanh (không đọc nội dung) trước khi xử lý: mỗi file/thư mục có bao nhiêu file tin nhắn."""
+    """Kiểm tra nhanh trước khi xử lý: mỗi file/thư mục có bao nhiêu file tin nhắn (cả bản chat mã hoá)."""
     items, total, html = [], 0, False
     for p in paths:
         p = os.path.abspath(os.path.expanduser(p.strip().strip('"')))
         it = {"path": p, "name": os.path.basename(p) or p, "is_dir": os.path.isdir(p),
-              "size": os.path.getsize(p) if os.path.isfile(p) else None, "msg_files": 0, "error": None}
+              "size": os.path.getsize(p) if os.path.isfile(p) else None, "msg_files": 0, "secure": 0, "error": None}
         try:
             if not os.path.exists(p):
                 raise ExportError("Không tồn tại")
             if os.path.isfile(p) and not p.lower().endswith(".zip"):
                 raise ExportError("Không phải file .zip")
-            for q in _expand([p]):
+            if not os.path.isdir(p) and not zipfile.is_zipfile(p):
+                raise ExportError("File .zip bị hỏng hoặc chưa tải xong")
+            for q in _expand([p]):  # chỉ đếm tên file message_N; file .json khác mới đọc thử xem có phải bản chat mã hoá
                 if os.path.isdir(q):
-                    for f in glob.iglob(os.path.join(q, "**", "message_*.*"), recursive=True):
-                        html |= f.endswith(".html")
-                        it["msg_files"] += bool(MSG_FILE_RE.search(f.replace("\\", "/")))
-                elif zipfile.is_zipfile(q):
-                    with zipfile.ZipFile(q) as z:
-                        for n in z.namelist():
-                            html |= n.endswith(".html") and "/message_" in n
-                            it["msg_files"] += bool(MSG_FILE_RE.search(n))
+                    entries = [(f.replace("\\", "/"), os.path.getsize(f), lambda f=f: open(f, "rb").read(4000))
+                               for f in glob.iglob(os.path.join(q, "**", "*.*"), recursive=True)]
                 else:
-                    raise ExportError("File .zip bị hỏng hoặc chưa tải xong")
+                    z = zipfile.ZipFile(q)
+                    entries = [(i.filename, i.file_size, lambda n=i.filename, z=z: z.open(n).read(4000)) for i in z.infolist()]
+                for name, size, head in entries:
+                    html |= name.endswith(".html") and "/message_" in name
+                    if MSG_FILE_RE.search(name):
+                        it["msg_files"] += 1
+                    elif name.endswith(".json") and size < 200_000_000 and _is_secure_json(head()):
+                        it["msg_files"] += 1
+                        it["secure"] += 1
         except (ExportError, OSError, zipfile.BadZipFile) as e:
             it["error"] = str(e)
         total += it["msg_files"]
@@ -124,8 +153,30 @@ def inspect(paths):
     return {"items": items, "msg_files": total, "html_only": html and not total}
 
 
+def _moj(s):
+    """Bản chat mã hoá lưu UTF-8 chuẩn; đổi về kiểu lỗi mã hoá của bản Facebook thường để mọi chỗ dùng chung fix()."""
+    return s.encode("utf-8").decode("latin1") if isinstance(s, str) else s
+
+
+def _secure_messages(d):
+    out = []
+    for m in d.get("messages", []):
+        typ = m.get("type")
+        msg = {"sender_name": _moj(m.get("senderName", "")), "timestamp_ms": m.get("timestamp", 0),
+               "is_unsent": bool(m.get("isUnsent")) or typ == "placeholder",
+               "reactions": [{"reaction": _moj(r.get("reaction", "")), "actor": _moj(r.get("actor", ""))}
+                             for r in m.get("reactions", [])]}
+        if typ in ("text", "link") and m.get("text"):
+            msg["content"] = _moj(m["text"])
+        elif typ == "media" or m.get("media"):
+            msg["photos"] = [{}]
+        out.append(msg)
+    return out
+
+
 def load_threads(paths, log=print):
     threads = defaultdict(lambda: {"participants": set(), "messages": [], "title": ""})
+    secure = {}
     n_files, html = 0, False
     for tid, raw in iter_message_files(paths):
         if tid is None:
@@ -134,17 +185,49 @@ def load_threads(paths, log=print):
         if tid.startswith(SKIP_THREADS):
             continue
         d = json.loads(raw)
-        t = threads[tid]
-        t["title"] = fix(d.get("title", ""))
-        t["participants"].update(fix(x["name"]) for x in d.get("participants", []))
-        t["messages"].extend(d.get("messages", []))
+        if tid.startswith(SECURE_PREFIX):
+            secure[tid] = {"participants": list(d.get("participants", [])),
+                           "title": re.sub(r"_\d+$", "", d.get("threadName", "")), "messages": _secure_messages(d)}
+        else:
+            t = threads[tid]
+            t["title"] = fix(d.get("title", ""))
+            t["participants"].update(fix(x["name"]) for x in d.get("participants", []))
+            t["messages"].extend(d.get("messages", []))
         n_files += 1
         if n_files % 25 == 0:
             log(f"Đã đọc {n_files} file tin nhắn...")
+
+    if secure:
+        # bản chat mã hoá để trống tên chủ tài khoản -> lấy tên người gửi nhiều nhất của bản thường, không có thì "Tôi"
+        c = sender_counts(threads)
+        owner = next((n for n, _ in c.most_common() if n and n not in ("Facebook user", "Người dùng Facebook")), OWNER_FALLBACK)
+        by_people = {}
+        for tid, t in threads.items():
+            by_people.setdefault(frozenset(t["participants"]), tid)
+        merged = 0
+        for tid, st in secure.items():
+            people = frozenset(owner if not n else n for n in st["participants"])
+            for m in st["messages"]:
+                if not m["sender_name"]:
+                    m["sender_name"] = _moj(owner)
+                for r in m["reactions"]:
+                    if not r["actor"]:
+                        r["actor"] = _moj(owner)
+            dst = by_people.get(people)
+            if dst:  # cùng người với một đoạn chat cũ -> nối thành một đoạn liền mạch
+                threads[dst]["messages"].extend(st["messages"])
+                merged += 1
+            else:
+                t = threads[tid]
+                t["participants"].update(people)
+                t["title"] = st["title"] if len(people) > 2 else ""
+                t["messages"].extend(st["messages"])
+        log(f"Bản chat mã hoá: {len(secure)} đoạn chat, nối {merged} đoạn vào chat cũ cùng người")
+
     if not threads:
         if html:
             raise ExportError("File tải về đang ở dạng HTML. Vào Facebook tải lại, chọn Định dạng: JSON.")
-        raise ExportError("Không tìm thấy tin nhắn nào (file message_1.json). Chọn đúng file/thư mục tải về từ Facebook.")
+        raise ExportError("Không tìm thấy tin nhắn nào. Chọn đúng file/thư mục tải về từ Facebook.")
     log(f"Đọc xong {n_files} file, {len(threads)} đoạn chat")
     return threads
 
@@ -193,6 +276,7 @@ class Anonymizer:
         s = URL_RE.sub("[link]", s)
         s = EMAIL_RE.sub("[email]", s)
         s = PHONE_RE.sub("[sđt]", s)
+        s = LONGNUM_RE.sub("[số]", s)  # số tài khoản, số thẻ, CCCD...
         if not self.full:
             return s
         if self._re is None:
@@ -342,7 +426,8 @@ def process(paths, out_dir, me=None, log=print, dm_only=False):
                 ctx.append(f"{who}: " + " / ".join(anon.text(l) for l in p["lines"]))
             pairs.append({"type": "group" if is_group else "dm", "context": ctx,
                           "group": group_name(t["title"], thread_no[tid], anon) if is_group else "",
-                          "thread": thread_no[tid], "reply": lines, "reply_after_s": round(gap / 1000)})
+                          "thread": thread_no[tid], "reply": lines, "reply_after_s": round(gap / 1000),
+                          "ts": tr["start"]})
 
     if len(pairs) < 50:
         raise ExportError(f"Chỉ được {len(pairs)} cặp hỏi-đáp, quá ít để bắt chước. Tải thêm tin nhắn (chọn khoảng thời gian dài hơn).")
@@ -380,6 +465,7 @@ def process(paths, out_dir, me=None, log=print, dm_only=False):
         "pct_lines_with_laugh": round(100 * sum(bool(re.search(r":\)\)|=\)\)|kk+|haha|hihi|=\)|:v|😂|🤣", l, re.I))
                                                 for l in all_lines) / n_lines, 1),
         "processed_at": datetime.now().isoformat(timespec="seconds"),
+        "date_range": [min((p["ts"] for p in pairs), default=0), max((p["ts"] for p in pairs), default=0)],
         # tên thật chỉ nằm trong stats.json trên máy (để chọn người clone), không bao giờ được up lên
         # clone người khác chỉ học từ chat riêng -> xếp theo số lượt rep trong chat riêng
         "people": [{"name": n, "pairs": people_pairs[n], "dm_pairs": c} for n, c in people_dm.most_common(60)

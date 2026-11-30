@@ -1,5 +1,5 @@
 """Tìm vài lần mình từng rep trong tình huống giống bây giờ (BM25, chạy trên máy, không cần mạng)."""
-import json, math, re
+import json, math, re, time
 from collections import Counter
 
 TOKEN_RE = re.compile(r"[\wÀ-ỹ]+", re.U)
@@ -63,9 +63,12 @@ class Retriever:
         if not q:
             return []
         sc = self.bm25.scores(q)
+        now = time.time() * 1000
         for i, p in enumerate(self.pairs):
             if p.get("reply_after_s", 0) <= 900:
                 sc[i] *= 1.2  # rep nhanh -> chắc chắn là đang trả lời đoạn ngay trên
+            if p.get("ts"):  # giọng và chuyện đời thay đổi theo năm -> ưu tiên tin gần đây (tin 1 năm trước còn ~x1.3, 5 năm ~x1)
+                sc[i] *= 1 + 0.6 * math.exp(-(now - p["ts"]) / (365 * 864e5 * 1.5))
         out, seen = [], set()
         for i in sorted(range(len(sc)), key=lambda i: -sc[i]):
             key = " / ".join(self.pairs[i]["reply"])

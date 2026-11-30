@@ -339,12 +339,11 @@ dialog input[type=checkbox]{width:18px;height:18px;margin-top:2px;flex:none;acce
                 <ul class="files" id="files" aria-live="polite"></ul>
                 <div id="check"></div>
                 <div class="row"><button class="btn primary" id="doProcess" type="button" disabled>Xử lý tin nhắn</button><span class="err" id="err1"></span></div>
-                <details class="help"><summary>Chưa có file? Cách tải từ Facebook</summary>
+                <details class="help"><summary>Chưa có file? Nên tải cả hai bản</summary>
                   <ol>
-                    <li>Vào Trung tâm tài khoản, mục Thông tin của bạn, chọn Tải thông tin xuống.</li>
-                    <li>Chọn Một số loại thông tin, chỉ tích Tin nhắn.</li>
-                    <li>Khoảng thời gian: Toàn bộ. Định dạng: JSON (không chọn HTML). Chất lượng ảnh: Thấp.</li>
-                    <li>Facebook báo xong thì tải hết các file .zip về và kéo vào ô ở trên.</li>
+                    <li><b>Lịch sử cũ và chat nhóm:</b> Accounts Center, Your information and permissions, Download your information. Chọn Specific types of information, chỉ tích Messages. Date range: All time, Format: JSON, Media quality: Low. Facebook báo xong thì tải hết các file .zip về.</li>
+                    <li><b>Chat mã hoá đầu cuối</b> (phần lớn chat riêng từ giữa 2024): trong Messenger vào Settings, Privacy &amp; safety, End-to-end encrypted chats, Message storage. Bật secure storage nếu chưa bật, rồi chọn Download secure storage data để lấy file messages.zip.</li>
+                    <li>Kéo tất cả file .zip vào ô ở trên. Chỉ có bản thứ nhất thì chat riêng thường bị cụt từ 2024.</li>
                   </ol>
                 </details>
               </div>
@@ -482,6 +481,7 @@ function renderFiles(loading){
   $("#files").innerHTML = items.map((it, i) => {
     const st = loading ? `<small>Đang kiểm tra</small>`
       : it.error ? `<small class="bad">${esc(it.error)}</small>`
+      : it.secure ? `<small class="good">${fmtSize(it.size)}, ${it.secure.toLocaleString("vi-VN")} đoạn chat mã hoá đầu cuối</small>`
       : it.msg_files ? `<small class="good">${fmtSize(it.size)}, ${it.msg_files.toLocaleString("vi-VN")} file tin nhắn</small>`
       : insp && insp.msg_files ? `<small>${fmtSize(it.size)}, chỉ có ảnh và video. Không sao, sẽ bỏ qua.</small>`
       : `<small class="bad">${fmtSize(it.size)}, không có tin nhắn</small>`;

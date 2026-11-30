@@ -1,5 +1,5 @@
 """Dựng lại các đoạn chat thành file văn bản để làm nguồn cho NotebookLM."""
-import glob, json, os
+import glob, json, os, time
 from collections import defaultdict
 
 MAX_SOURCES = 45  # NotebookLM free cho 50 nguồn/notebook, chừa chỗ cho file "về tôi"
@@ -7,17 +7,24 @@ MAX_SOURCES = 45  # NotebookLM free cho 50 nguồn/notebook, chừa chỗ cho fi
 
 def rebuild(pairs):
     """Các cặp (context -> reply) liên tiếp của 1 đoạn chat -> hội thoại liền mạch, bỏ phần lặp."""
-    lines = []
+    lines, real, month = [], [], None  # real: chỉ các dòng hội thoại (không tính mốc tháng) để dò phần lặp
     for p in pairs:
         ctx = p["context"]
-        if lines and lines[-1] in ctx:
-            lines += ctx[len(ctx) - ctx[::-1].index(lines[-1]):]
+        if real and real[-1] in ctx:
+            new = ctx[len(ctx) - ctx[::-1].index(real[-1]):]
         else:
-            k = min(len(ctx), len(lines))
-            while k and ctx[:k] != lines[-k:]:
+            k = min(len(ctx), len(real))
+            while k and ctx[:k] != real[-k:]:
                 k -= 1
-            lines += ctx[k:]
-        lines.append("TÔI: " + " / ".join(p["reply"]))
+            new = ctx[k:]
+        if p.get("ts"):  # mốc tháng để NotebookLM biết chuyện nào cũ, chuyện nào gần đây
+            m = time.strftime("%m/%Y", time.localtime(p["ts"] / 1000))
+            if m != month:
+                lines.append(f"--- tháng {m} ---")
+                month = m
+        new = new + ["TÔI: " + " / ".join(p["reply"])]
+        lines += new
+        real += new
     return lines
 
 

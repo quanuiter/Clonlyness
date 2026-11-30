@@ -11,12 +11,22 @@ Cách hoạt động: tin nhắn của bạn được ẩn danh trên máy → u
 
 ## 1. Tải tin nhắn từ Facebook
 
-1. Vào [Facebook → Tải thông tin của bạn xuống](https://accountscenter.facebook.com/info_and_permissions/dyi) → *Tải hoặc chuyển thông tin* → chọn tài khoản.
-2. Chọn **Một số loại thông tin** → chỉ tích **Tin nhắn** (Messages).
-3. *Tải xuống thiết bị* → **Khoảng thời gian: Toàn bộ thời gian**, **Định dạng: JSON** (bắt buộc, không chọn HTML), Chất lượng file phương tiện: Thấp.
-4. Chờ Facebook gửi thông báo (vài phút tới vài ngày), tải hết các file `.zip` về. **Không cần giải nén.**
+**Nên tải cả hai bản dưới đây.** Từ khoảng giữa năm 2024, Messenger chuyển phần lớn chat riêng sang mã hoá đầu cuối, và các tin đó **không nằm trong bản A**. Chỉ tải bản A thì chat riêng thường bị cụt từ 2024, bản sao sẽ thiếu hẳn mấy năm gần đây.
 
-Tin nhắn Messenger đã mã hoá đầu cuối có thể không nằm trong file tải về. Nếu thiếu, vào Messenger → *Cài đặt → Quyền riêng tư & an toàn → Bộ nhớ tin nhắn đầu cuối* → bật bộ nhớ an toàn rồi tải lại (tuỳ phiên bản Facebook).
+### A. Lịch sử cũ + chat nhóm (Download your information)
+
+1. Vào [Accounts Center → Your information and permissions → Download your information](https://accountscenter.facebook.com/info_and_permissions/dyi) → *Download or transfer information* → chọn tài khoản.
+2. Chọn **Specific types of information** → chỉ tích **Messages**.
+3. *Download to device* → **Date range: All time**, **Format: JSON** (bắt buộc, không chọn HTML), Media quality: Low.
+4. Chờ Facebook báo xong (vài phút tới vài ngày), tải hết các file `.zip` về. **Không cần giải nén.**
+
+### B. Chat mã hoá đầu cuối (Message storage)
+
+1. Trong Messenger: **Settings → Privacy & safety → End-to-end encrypted chats → Message storage**.
+2. Bật **Use secure storage** (đặt PIN) nếu chưa bật, để Messenger mở một lúc cho nó đồng bộ lịch sử chat.
+3. Cũng trong mục đó, chọn **Download secure storage data**. Bạn sẽ nhận một file `messages.zip`.
+
+Kéo **tất cả** file `.zip` của A và B vào bước 1 trong app. MessClone tự nhận ra hai định dạng và nối đoạn chat cùng người thành một mạch liền, tin trùng thì bỏ.
 
 ## 2. Chạy
 
@@ -77,6 +87,8 @@ Có tin nhắn mới: tải lại từ Facebook, làm lại bước 1 và 3.
 ## Bản sao nhớ chuyện thế nào
 
 Mỗi lượt gửi nguyên văn 15 tin gần nhất, cộng một **ghi nhớ** ngắn do chính model cập nhật dần (người kia tên gì, đã kể gì, hẹn gì). Nhờ vậy chat dài vẫn nhớ chuyện đầu. Cứ 10 lượt app xoá hội thoại trên notebook cho gọn; bấm *Chat mới* là xoá cả ghi nhớ.
+
+**Theo thời gian:** file nguồn có mốc `--- tháng MM/YYYY ---` và mỗi câu hỏi kèm ngày hôm nay, để bản sao biết chuyện nào là "dạo này", chuyện nào đã cũ. Khi chọn ví dụ để bắt giọng, tin gần đây được ưu tiên hơn (giọng nhắn tin đổi theo năm).
 
 ## Phát hành bản exe (cho người duy trì repo)
 

@@ -150,7 +150,11 @@ class NLM:
         head = f"[Ghi nhớ từ đầu cuộc chat: {memo}]\n" if memo else ""
         if len(history) > self.CTX_TURNS:
             head += "(... các tin cũ hơn đã lược, xem ghi nhớ ...)\n"
-        chat_part = "[Chat riêng]\n" + head + "\n".join(ctx)
+        import time as _t
+        today = _t.strftime("%d/%m/%Y")
+        chat_part = (f"[Chat riêng] [Hôm nay {today}. Mốc '--- tháng MM/YYYY ---' trong nguồn cho biết thời gian: "
+                     f"chuyện 'dạo này' của {name} lấy từ các tháng gần nhất, chuyện cũ thì nói như chuyện đã qua.]\n"
+                     + head + "\n".join(ctx))
 
         if kind == "nudge":
             tail = (
