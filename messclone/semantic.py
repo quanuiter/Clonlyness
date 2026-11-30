@@ -6,7 +6,10 @@ Không tải được (mất mạng...) thì mọi chỗ dùng tự quay về t�
 """
 import os, threading, urllib.request
 
-import numpy as np
+try:
+    import numpy as np
+except ImportError:   # thiếu thư viện (bản đóng gói lỗi...) -> app vẫn chạy, chỉ tìm theo chữ như cũ
+    np = None
 
 REPO = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 FILES = {"model.onnx": "onnx/model_quint8_avx2.onnx", "tokenizer.json": "tokenizer.json"}
@@ -90,6 +93,8 @@ class Encoder:
 def get_encoder(data_dir, log=print):
     """Encoder dùng chung (nạp 1 lần). None nếu chưa có / không tải được model."""
     global _model
+    if np is None:
+        return None
     with _lock:
         if _model is None:
             if not ensure_model(data_dir, log):
@@ -172,7 +177,7 @@ class ProfileIndex:
 
     def __init__(self, prof_dir):
         import json
-        self.ok = os.path.exists(os.path.join(prof_dir, "emb_ctx.npy"))
+        self.ok = np is not None and os.path.exists(os.path.join(prof_dir, "emb_ctx.npy"))
         if not self.ok:
             return
         self.E = np.load(os.path.join(prof_dir, "emb_ctx.npy"))
