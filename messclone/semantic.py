@@ -14,7 +14,6 @@ except ImportError:   # thiếu thư viện (bản đóng gói lỗi...) -> app 
 REPO = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 FILES = {"model.onnx": "onnx/model_quint8_avx2.onnx", "tokenizer.json": "tokenizer.json"}
 MAX_TOKENS = 128
-MAX_CTX = 30000   # số cặp hỏi đáp gần nhất được tính vector (đủ phủ vài năm gần đây, máy thường ~3-4 phút)
 _lock = threading.Lock()
 _model = None
 
@@ -144,10 +143,10 @@ def build_index(prof_dir, data_dir, log=print):
     if enc is None:
         return False
     pairs = load_pairs(os.path.join(prof_dir, "pairs.jsonl"))
-    # model tốn ~0.07 giây CPU/câu: 75k cặp mất 10 phút -> chỉ tính cho MAX_CTX cặp gần nhất (giọng gần đây quan trọng hơn);
-    # cặp cũ hơn vẫn tìm được theo chữ (BM25), kho kỷ niệm bên dưới vẫn lấy từ toàn bộ tin
-    recent = sorted(pairs, key=lambda p: -(p.get("ts") or 0))[:MAX_CTX]
-    log(f"Đang tính vector nghĩa cho {len(recent):,} cặp hỏi đáp gần nhất (chạy ngầm, vài phút)...")
+    # tính cho TOÀN BỘ cặp (chat lớn mất 10-20 phút, nhưng chạy ngầm, chat vẫn dùng được trong lúc đó):
+    # cắt bớt thì tin cũ chỉ còn tìm theo chữ, hỏi chuyện xưa sẽ kém
+    recent = pairs
+    log(f"Đang tính vector nghĩa cho {len(recent):,} cặp hỏi đáp (chạy ngầm, chat vẫn dùng được trong lúc này)...")
     E = enc.encode([_ctx_text(p) for p in recent], log=log)
     np.save(os.path.join(prof_dir, "emb_ctx.npy"), E)
     json.dump([p["id"] for p in recent], open(os.path.join(prof_dir, "emb_ids.json"), "w"))
