@@ -169,6 +169,7 @@ button,select,summary,[role=button]{cursor:pointer;font:inherit;color:inherit}
 .btn:hover:not(:disabled){background:#3A3B3C}
 .btn.primary{background:var(--blue);color:#fff}
 .btn.primary:hover:not(:disabled){background:var(--blue-press)}
+.btn.link.danger{color:#FF6B81}
 .btn.link{background:none;color:var(--blue-2);padding:4px 0;min-height:0;font-size:14px}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 input[type=text],select,textarea{font:inherit;font-size:15px;color:var(--ink);background:var(--field);border:1px solid transparent;border-radius:6px;padding:7px 10px;min-height:36px}
@@ -311,6 +312,7 @@ dialog input[type=checkbox]{width:18px;height:18px;margin-top:2px;flex:none;acce
           <p><b>Giống thật</b>: chờ bạn nhắn xong, trả lời theo thời gian thật của người đó (tối đa 3 phút), có đã xem, gõ rồi xoá, thu hồi tin.</p>
           <p><b>Nhanh</b>: bạn ngừng gõ 2 giây là trả lời ngay.</p>
           <div class="row" style="margin-top:4px"><button class="btn" id="avChange" type="button">Đổi ảnh đại diện</button><button class="btn link" id="avRemove" type="button">Xoá ảnh</button></div>
+          <div class="row" style="margin-top:2px"><button class="btn link danger" id="delClone" type="button">Xoá bản sao này</button></div>
           <p style="margin-top:8px">Đây là bản sao AI, không phải người thật, có thể bịa chuyện.</p>
         </div></details>
       </div>
@@ -689,6 +691,16 @@ $("#avFile").onchange = async e => {
 };
 function renderIntroIfEmpty(){ if(!history.length) renderIntro(); else { const iv = msgs.querySelector(".intro .av"); const p = S.profiles.find(p => p.pid === S.active); if(iv && p){ iv.setAttribute("style", avStyle(p, p.full || p.name)); iv.classList.toggle("img", !!p.avatar); } } }
 
+$("#delClone").onclick = async () => {
+  const p = S.profiles.find(p => p.pid === S.active); if(!p || p.self) return;
+  document.querySelector(".opts").open = false;
+  if(!confirm(`Xoá bản sao ${p.full || p.name}?\n\nXoá dữ liệu trên máy và cả notebook trên NotebookLM. Không hoàn tác được; muốn dùng lại thì bấm Clone lại.`)) return;
+  try{ await api("/api/delete_profile", {pid: p.pid, remote: true}); }
+  catch(e){ bubble("sys e", e.message); return; }
+  resetChat(); await poll();
+  show(S.profiles.some(x => x.ready) && S.notebook_id ? "chat" : "setup");
+};
+
 /* ---------- vẽ lại theo trạng thái ---------- */
 function render(){
   const st = S.stats, t = S.task, busy = t.running;
@@ -754,6 +766,7 @@ function render(){
   $("#msgs").style.setProperty("--c", c);
   u ? $("#msgs").style.setProperty("--img", `url('${u}')`) : $("#msgs").style.removeProperty("--img");
   $("#avRemove").style.display = u ? "" : "none";
+  $("#delClone").parentElement.style.display = self ? "none" : "";
   $("#msgs").classList.toggle("has-img", !!u);
   $("#cname").textContent = full;
   $("#quota").textContent = S.used_today ? `${S.used_today}/50 lượt hôm nay` : "";

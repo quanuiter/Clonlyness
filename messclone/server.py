@@ -215,9 +215,16 @@ class App:
             self._upload(log)
         self.start("clone", fn)
 
-    def delete_profile(self, pid):
+    def delete_profile(self, pid, remote=False):
+        """Xoá bản sao người khác: dữ liệu trên máy, và (remote=True) cả notebook trên NotebookLM."""
         if pid == "self" or pid not in self.s["profiles"]:
             raise RuntimeError("Không xoá được")
+        nb = self.s["profiles"][pid].get("notebook_id")
+        if remote and nb:
+            try:
+                self.nlm.delete_notebook(nb)
+            except Exception as e:  # notebook đã bị xoá tay / hết cookie: vẫn xoá trên máy
+                traceback.print_exc()
         import shutil
         shutil.rmtree(self.pp(pid=pid), ignore_errors=True)
         del self.s["profiles"][pid]
@@ -444,7 +451,7 @@ def make_handler(app, port):
                 elif route == "/api/avatar":
                     app.set_avatar(body["pid"], body.get("data"))
                 elif route == "/api/delete_profile":
-                    app.delete_profile(body["pid"])
+                    app.delete_profile(body["pid"], remote=bool(body.get("remote")))
                 elif route == "/api/upload":
                     app.do_upload()
                 elif route == "/api/about":

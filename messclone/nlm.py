@@ -124,6 +124,12 @@ class NLM:
             return nb_id
         return self.run(go(), 3600)
 
+    def delete_notebook(self, nb_id):
+        async def go():
+            c = await self._client()
+            await c.notebooks.delete(nb_id)
+        self.run(go(), 120)
+
     def update_about(self, nb_id, path):
         """Chỉ thay file 00_ve_toi.md (sau khi người dùng sửa phần 'Về tôi')."""
         async def go():
