@@ -2,7 +2,7 @@
 import datetime, json, os, re, secrets, socket, subprocess, sys, threading, traceback, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import fbexport, persona, sources
+from . import fbexport, hoso, persona, sources
 from .nlm import NLM, login_cmd, persona_prompt
 from .retrieval import Retriever, load_pairs
 
@@ -11,7 +11,7 @@ FROZEN = getattr(sys, "frozen", False)  # đang chạy bản .exe đóng gói b�
 ROOT = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.environ.get("MESSCLONE_DATA", os.path.join(ROOT, "data"))
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
-PROMPT_V = 6
+PROMPT_V = 7
 TOKEN = secrets.token_hex(16)
 P = lambda *a: os.path.join(DATA, *a)
 
@@ -141,7 +141,8 @@ class App:
                 "notebook_id": self.prof.get("notebook_id"), "uploaded_at": self.prof.get("uploaded_at"),
                 "processed": os.path.exists(self.pp("pairs.jsonl")), "about": self.about_text(),
                 "used_today": self.s.get("usage", {}).get(today, 0), "task": self.task,
-                "persona": self.read("persona.md"), "min_pairs": MIN_PAIRS, "behavior": self.behavior()}
+                "persona": self.read("persona.md"), "min_pairs": MIN_PAIRS, "behavior": self.behavior(),
+                "hoso": self.read("hoso.md"), "hoso_q": self.hoso_cost()}
 
     def avatar_ver(self, pid):
         path = self.pp("avatar.jpg", pid=pid)
@@ -267,6 +268,11 @@ class App:
         log("Đang dựng file nguồn...")
         about = self.about_text() + "\n\n" + self.read("persona.md")
         files = sources.build(self.pp("pairs.jsonl"), self.pp("sources"), about, self.name)
+        if os.path.exists(self.pp("hoso.md")):  # hồ sơ theo thời gian (nếu đã tạo) luôn đi kèm
+            dst = self.pp("sources", "01_ho_so.md")
+            with open(dst, "w", encoding="utf-8") as f:
+                f.write(self.read("hoso.md"))
+            files.append(dst)
         log(f"{len(files)} file, {sum(os.path.getsize(f) for f in files) / 1e6:.1f}MB. Đang up lên NotebookLM...")
         prompt = self.prompt()
         title = "MessClone" if self.pid == "self" else f"MessClone {self.pid}"
@@ -305,6 +311,57 @@ class App:
         partner = None if self.pid == "self" else persona.first_name(self.s.get("owner"))
         return persona_prompt(self.name, self.read("persona.md"), partner=partner,
                               behavior=stats.get("behavior"), stats=stats)
+
+    def _stats(self):
+        try:
+            return json.load(open(self.pp("stats.json"), encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def hoso_cost(self):
+        tl = self._stats().get("timeline")
+        return len(hoso.periods(tl)) + 1 if tl else 0
+
+    def do_hoso(self):
+        """Tạo hồ sơ theo thời gian cho bản sao đang mở: số liệu trên máy + NotebookLM viết diễn biến từng giai đoạn."""
+        nb = self.prof.get("notebook_id")
+        if not nb:
+            raise RuntimeError("Tạo bản sao (bước 3) trước đã")
+        tl = self._stats().get("timeline")
+        if not tl:
+            raise RuntimeError("Dữ liệu cũ chưa có mốc thời gian: làm lại bước 1 (Xử lý tin nhắn) rồi Cập nhật bản sao")
+        pid, name = self.pid, self.name
+        partner = None if pid == "self" else persona.first_name(self.s.get("owner"))
+        ps = hoso.periods(tl)
+        qs = hoso.questions(name, partner, ps)
+        restore = self.prompt()
+
+        def fn(log):
+            log(f"Chia thành {len(ps)} giai đoạn, hỏi NotebookLM {len(qs)} câu")
+            answers = self.nlm.ask_neutral(nb, qs, restore, log)
+            today = datetime.date.today().isoformat()
+            self.s["usage"] = {today: self.s.get("usage", {}).get(today, 0) + len(qs)}
+            doc = hoso.compose(name, partner, tl, ps, answers)
+            self._save_hoso(pid, nb, doc, log)
+            log("Xong hồ sơ")
+        self.start("hoso", fn)
+
+    def _save_hoso(self, pid, nb, text, log):
+        with open(self.pp("hoso.md", pid=pid), "w", encoding="utf-8") as f:
+            f.write(text)
+        os.makedirs(self.pp("sources", pid=pid), exist_ok=True)
+        path = self.pp("sources", "01_ho_so.md", pid=pid)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        log("Đang up hồ sơ lên notebook...")
+        self.nlm.update_about(nb, path)
+        save_settings(self.s)
+
+    def save_hoso(self, text):
+        nb, pid = self.prof.get("notebook_id"), self.pid
+        if not nb:
+            raise RuntimeError("Tạo bản sao (bước 3) trước đã")
+        self.start("hoso_save", lambda log: (self._save_hoso(pid, nb, text, log), log("Đã lưu hồ sơ")))
 
     def behavior(self):
         try:
@@ -448,6 +505,10 @@ def make_handler(app, port):
                     app.do_clone(body["name"])
                 elif route == "/api/select":
                     app.select(body["pid"])
+                elif route == "/api/hoso":
+                    app.do_hoso()
+                elif route == "/api/hoso_save":
+                    app.save_hoso(body.get("text", ""))
                 elif route == "/api/avatar":
                     app.set_avatar(body["pid"], body.get("data"))
                 elif route == "/api/delete_profile":

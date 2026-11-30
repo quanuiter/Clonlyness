@@ -2,7 +2,7 @@
 
 Nhận: thư mục đã giải nén, một hoặc nhiều file .zip, hoặc thư mục chứa các file .zip.
 """
-import glob, json, os, re, statistics, zipfile
+import glob, json, math, os, re, statistics, time, zipfile
 from collections import Counter, defaultdict
 from datetime import datetime
 
@@ -306,6 +306,49 @@ def msg_text(m):
     return None
 
 
+VN_WORD = re.compile(r"^[a-z0-9đàáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ]+$")
+
+
+def _timeline(months, words, name_toks):
+    """Tóm số liệu theo thời gian: tin mỗi tháng, giai đoạn nhắn dày / thưa / im, từ khoá nổi bật từng nửa năm."""
+    if not months:
+        return {}
+    keys = sorted(months)
+    y0, m0 = map(int, keys[0].split("-"))
+    y1, m1 = map(int, keys[-1].split("-"))
+    allm = [f"{y}-{m:02d}" for y in range(y0, y1 + 1) for m in range(1, 13)
+            if (y, m) >= (y0, m0) and (y, m) <= (y1, m1)]
+    tot = [months[k][0] + months[k][1] if k in months else 0 for k in allm]
+    nz = sorted(t for t in tot if t)
+    med = nz[len(nz) // 2] if nz else 0
+    # phân loại theo trung bình 3 tháng cho đỡ nhảy lung tung; "im" chỉ khi 0 tin từ 2 tháng liền trở lên
+    labs = []
+    for i, t in enumerate(tot):
+        avg = sum(tot[max(0, i - 1):i + 2]) / len(tot[max(0, i - 1):i + 2])
+        labs.append("dày" if avg >= 1.8 * med else "thưa" if avg <= 0.35 * med else "đều")
+    for i, t in enumerate(tot):
+        if t == 0 and ((i and tot[i - 1] == 0) or (i + 1 < len(tot) and tot[i + 1] == 0)):
+            labs[i] = "im"
+    phases, cur = [], None
+    for k, t, lab in zip(allm, tot, labs):
+        if cur and cur["kind"] == lab:
+            cur["to"], cur["turns"] = k, cur["turns"] + t
+        else:
+            cur = {"kind": lab, "from": k, "to": k, "turns": t}
+            phases.append(cur)
+    df = Counter(w for c in words.values() for w in c)
+    common = {w for w, _ in Counter({w: sum(c[w] for c in words.values()) for w in df}).most_common(150)}
+    n = max(1, len(words))
+    kw = {}
+    for half, c in sorted(words.items()):
+        sc = {w: f * math.log((n + 1) / df[w]) for w, f in c.items()
+              if 3 <= len(w) <= 15 and VN_WORD.match(w) and not w.isdigit() and w not in common and w not in name_toks and not w.startswith("người")
+              and f >= 3}
+        kw[half] = [w for w, _ in sorted(sc.items(), key=lambda x: -x[1])[:10]]
+    return {"months": {k: months[k] for k in keys}, "phases": phases, "keywords": kw, "median_turns": med,
+            "first": keys[0], "last": keys[-1]}
+
+
 SELF_PRON = ("t", "tao", "tui", "tớ", "mình", "ta")
 OTHER_PRON = ("m", "mày", "ông", "bà", "cậu", "ô", "bồ", "mi")
 
@@ -349,6 +392,10 @@ def process(paths, out_dir, me=None, log=print, dm_only=False):
     # ---- hành vi (để giả lập nhịp nhắn tin) ----
     bh = {"msgs": 0, "unsent": 0, "burst_gaps": [], "lat_dm": [], "other_turns": 0, "reacted_turns": 0,
           "react_emoji": Counter(), "my_turns_dm": 0, "dbl_gaps": [], "dbl_examples": [], "openers": []}
+    # ---- dòng thời gian: mỗi tháng [lượt mình, lượt người kia, mình mở chuyện, người kia mở chuyện]; từ khoá theo nửa năm ----
+    tl_month = defaultdict(lambda: [0, 0, 0, 0])
+    tl_words = defaultdict(Counter)
+    name_toks = set()
     for tid, t in threads.items():
         turns = []
         for m in sorted(t["messages"], key=lambda m: m.get("timestamp_ms", 0)):
@@ -386,6 +433,21 @@ def process(paths, out_dir, me=None, log=print, dm_only=False):
         if len(mine) < 5 or (dm_only and is_group):
             continue
         per_thread[thread_no[tid]] = {"type": "group" if is_group else "dm", "my_turns": len(mine)}
+        if not name_toks:
+            name_toks.update(w.lower() for n in anon.map for w in TOKEN_RE.findall(n))
+            name_toks.update(w.lower() for w in TOKEN_RE.findall(me or ""))
+        for i, tr in enumerate(turns):
+            lt = time.localtime(tr["start"] / 1000)
+            mk = time.strftime("%Y-%m", lt)
+            mine_t = tr["sender"] == me
+            opener = i == 0 or tr["start"] - turns[i - 1]["end"] > NEW_TOPIC_GAP_MS
+            row = tl_month[mk]
+            row[0 if mine_t else 1] += 1
+            if opener:
+                row[2 if mine_t else 3] += 1
+            if mine_t or dm_only:  # bản thân: chỉ chữ của mình; clone 1 người: chữ của cả hai
+                half = f"{lt.tm_year}-H{1 if lt.tm_mon <= 6 else 2}"
+                tl_words[half].update(w.lower() for l in tr["lines"] if not l.startswith("[") for w in TOKEN_RE.findall(l))
 
         fmt = lambda p: ("TÔI" if p["sender"] == me else (anon.alias(p["sender"]) if is_group else "BẠN")) + ": " + \
             " / ".join(anon.text(l) for l in p["lines"])
@@ -485,6 +547,8 @@ def process(paths, out_dir, me=None, log=print, dm_only=False):
         "people": [{"name": n, "pairs": people_pairs[n], "dm_pairs": c} for n, c in people_dm.most_common(60)
                    if n and n != me and n not in ("Facebook user", "Người dùng Facebook") and c >= 100][:40],
     }
+
+    stats["timeline"] = _timeline(tl_month, tl_words, name_toks)
 
     def quant(xs):  # 11 mốc 0%,10%..100%: đủ để bốc ngẫu nhiên theo đúng phân bố
         xs = sorted(xs)

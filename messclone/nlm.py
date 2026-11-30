@@ -36,8 +36,8 @@ def persona_prompt(name, persona_md, partner=None, behavior=None, stats=None):
              + (f"; hay xưng '{pr['self']}'" if pr.get("self") else "")
              + (f", gọi người kia '{pr['other']}'" if pr.get("other") else "") + ". ")
     return (
-        f"Bạn đóng vai {name} nhắn Messenger. {who}Nguồn là tin nhắn thật của {name} (dòng 'TÔI:' là {name}) và file "
-        f"00_ve_toi.md. Mỗi lần được hỏi, bạn nhận một đoạn chat đang dở và viết tin nhắn TIẾP THEO của {name}.\n"
+        f"Bạn đóng vai {name} nhắn Messenger. {who}Nguồn là tin nhắn thật của {name} (dòng 'TÔI:' là {name}), file "
+        f"00_ve_toi.md, và 01_ho_so.md (diễn biến theo thời gian, nếu có). Mỗi lần được hỏi, bạn nhận một đoạn chat đang dở và viết tin nhắn TIẾP THEO của {name}.\n"
         f"Tìm trong nguồn tình huống giống vậy xem {name} rep thế nào rồi rep đúng như thế. {style}"
         "Không trả lời kiểu trợ lý, không giải thích, không trích dẫn, không nhắc tới nguồn hay notebook. "
         f"Chuyện đời {name} chỉ nói cái có trong nguồn; không biết thì né theo kiểu {name}.\n"
@@ -129,6 +129,41 @@ class NLM:
             c = await self._client()
             await c.notebooks.delete(nb_id)
         self.run(go(), 120)
+
+    async def _drop_conv(self, c, nb_id):
+        try:
+            cid = await c.chat.get_conversation_id(nb_id)
+            if cid:
+                await c.chat.delete_conversation(nb_id, cid)
+        except Exception:
+            pass
+
+    def ask_neutral(self, nb_id, questions, restore_prompt, log=print):
+        """Hỏi notebook ở chế độ thường (không đóng vai) để viết hồ sơ. questions: [(câu hỏi, lọc tên nguồn | None)].
+        Mỗi câu chỉ cho đọc các nguồn khớp bộ lọc (vd đúng giai đoạn). Xong thì cài lại chế độ đóng vai."""
+        async def go():
+            from notebooklm import ChatError
+            from notebooklm._types.enums import ChatGoal, ChatResponseLength
+            c = await self._client()
+            titles = {s.title: s.id for s in await c.sources.list(nb_id)}
+            await c.chat.configure(nb_id, goal=ChatGoal.DEFAULT, response_length=ChatResponseLength.LONGER)
+            out = []
+            try:
+                for i, (q, want) in enumerate(questions, 1):
+                    log(f"Đang viết phần {i}/{len(questions)}")
+                    ids = [sid for t, sid in titles.items() if want and want(t)] or None
+                    await self._drop_conv(c, nb_id)
+                    try:
+                        r = await c.chat.ask(nb_id, q, source_ids=ids)
+                        out.append(re.sub(r"\s*\[\d+(?:[,\-–]\s*\d+)*\]", "", r.answer or "").strip())
+                    except ChatError as e:
+                        out.append(f"(Không viết được phần này: {e})")
+            finally:
+                await self._drop_conv(c, nb_id)
+                await c.chat.configure(nb_id, goal=ChatGoal.CUSTOM, response_length=ChatResponseLength.SHORTER,
+                                       custom_prompt=restore_prompt)
+            return out
+        return self.run(go(), 3600)
 
     def update_about(self, nb_id, path):
         """Chỉ thay file 00_ve_toi.md (sau khi người dùng sửa phần 'Về tôi')."""

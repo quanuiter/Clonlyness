@@ -88,6 +88,8 @@ Có tin nhắn mới: tải lại từ Facebook, làm lại bước 1 và 3.
 
 Mỗi lượt gửi nguyên văn 15 tin gần nhất, cộng một **ghi nhớ** ngắn do chính model cập nhật dần (người kia tên gì, đã kể gì, hẹn gì). Nhờ vậy chat dài vẫn nhớ chuyện đầu. Cứ 10 lượt app xoá hội thoại trên notebook cho gọn; bấm *Chat mới* là xoá cả ghi nhớ.
 
+**Hồ sơ theo thời gian:** ở Thiết lập, mục *Hồ sơ*, bấm *Tạo hồ sơ* (tốn khoảng 5 đến 7 lượt chat, một lần). App tính số liệu trên máy (nhắn từ khi nào, giai đoạn nào dày/thưa/im, ai hay mở chuyện, từ khoá từng nửa năm), rồi nhờ NotebookLM viết diễn biến từng giai đoạn, mỗi câu chỉ cho đọc đúng file nguồn của giai đoạn đó. Bản sao người khác có hồ sơ mối quan hệ giữa hai người; bản sao chính mình có hồ sơ đời sống. Hồ sơ được up làm nguồn `01_ho_so.md` và sửa được ngay trong app.
+
 **Theo thời gian:** file nguồn có mốc `--- tháng MM/YYYY ---` và mỗi câu hỏi kèm ngày hôm nay, để bản sao biết chuyện nào là "dạo này", chuyện nào đã cũ. Khi chọn ví dụ để bắt giọng, tin gần đây được ưu tiên nhẹ (giọng nhắn tin đổi theo năm) nhưng luôn chừa chỗ cho tin cũ đúng ý; câu nhắc chuyện cũ ("hồi cấp 3", "năm 2021"...) thì bỏ ưu tiên tin mới. Mỗi ví dụ ghi tháng, để bản sao nhắc kỷ niệm đúng là chuyện đã qua.
 
 ## Phát hành bản exe (cho người duy trì repo)
