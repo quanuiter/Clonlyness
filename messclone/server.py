@@ -197,8 +197,15 @@ class App:
         self._retrievers.pop(pid, None)
         log("Đang dựng bộ tìm ví dụ...")
         self.retriever(pid)
+        # chỉ mục nghĩa + kho kỷ niệm: dữ liệu vừa đổi -> xoá bản cũ, dựng lại NGẦM (vài phút với chat lớn) để không bắt chờ;
+        # trong lúc dựng, chat vẫn chạy bằng tìm theo chữ
+        for f in ("emb_ctx.npy", "emb_ids.json", "emb_mem.npy", "memories.jsonl", "emb_mline.npy", "emb_mline_owner.npy"):
+            try:
+                os.remove(self.pp(f, pid=pid))
+            except OSError:
+                pass
         self._indexes.pop(pid, None)
-        semantic.build_index(self.pp(pid=pid), DATA, log)  # tìm theo nghĩa + kho kỷ niệm (không được thì vẫn chạy bằng chữ)
+        self.index(pid)
         return stats
 
     def index(self, pid=None):
