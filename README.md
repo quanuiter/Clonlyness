@@ -48,6 +48,12 @@ Làm lần lượt 3 bước ở tab **Thiết lập**:
 
 Xong qua tab **Chat**. Ô **Về bạn** để ghi thêm thông tin (học ở đâu, dạo này làm gì…) cho bản sao bớt bịa; sửa lúc nào cũng được.
 
+### Clone người khác
+
+Mục **Clone người khác** liệt kê những người từng nhắn với bạn, kèm số lượt họ rep. Ai có từ 800 cặp hỏi-đáp trở lên thì bấm *Clone* được: app học từ tin người đó nhắn với bạn và trong nhóm chung, tạo một notebook riêng, rồi bạn chat với "họ" (bạn đóng vai chính mình). Đổi qua lại giữa các bản sao bằng ô chọn trên thanh trên cùng.
+
+Bản sao chỉ giống "người đó khi nói chuyện với bạn", vì bạn không có tin họ nhắn với người khác.
+
 Có tin nhắn mới: tải lại từ Facebook, làm lại bước 1 và 3.
 
 ## Quyền riêng tư
@@ -97,6 +103,15 @@ messclone/
   web/index.html        giao diện
 ```
 
+## Miễn trừ trách nhiệm
+
+MessClone là dự án cá nhân, cung cấp **nguyên trạng (as is)**, không bảo đảm gì, chỉ dùng cho mục đích cá nhân, học tập và giải trí.
+
+- **Người dùng tự chịu toàn bộ trách nhiệm** về việc tạo và sử dụng bản sao, gồm cả bản sao của người khác: xin phép người liên quan, tuân thủ pháp luật nơi mình sống và điều khoản của Facebook, Google.
+- **Tác giả không chịu trách nhiệm** cho bất kỳ thiệt hại, tranh chấp, hậu quả pháp lý nào phát sinh từ việc sử dụng phần mềm, kể cả việc tài khoản Google bị hạn chế hay khoá.
+- Nghiêm cấm dùng MessClone để mạo danh, lừa đảo, quấy rối, bôi nhọ, hay đưa nội dung do AI tạo ra như thể lời thật của một người.
+- Câu trả lời do AI tạo ra, có thể sai và bịa chuyện; không phản ánh suy nghĩ thật của người được bắt chước.
+
 ## Giấy phép
 
-MIT. Dự án không liên quan tới Meta hay Google.
+MIT (xem [LICENSE](LICENSE)). Dự án không liên quan tới Meta hay Google.

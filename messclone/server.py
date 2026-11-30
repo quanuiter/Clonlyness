@@ -30,13 +30,70 @@ def save_settings(s):
     os.replace(tmp, P("settings.json"))
 
 
+MIN_PAIRS = 800  # ít hơn thì bắt chước không ra hồn
+
+
+def pid_for(name):
+    import hashlib
+    return "p_" + hashlib.sha1(name.encode("utf-8")).hexdigest()[:10]  # không để tên thật trong tên thư mục
+
+
 class App:
     def __init__(self):
         self.s = load_settings()
+        self._migrate()
         self.nlm = NLM()
         self.task = {"name": None, "running": False, "log": [], "error": None}
         self.lock = threading.Lock()
-        self._retriever = None
+        self._retrievers = {}
+
+    def _migrate(self):
+        """Bản 0.1: dữ liệu nằm thẳng trong data/ -> chuyển vào data/profiles/self/."""
+        if os.path.exists(P("pairs.jsonl")) and not os.path.isdir(P("profiles", "self")):
+            os.makedirs(P("profiles", "self"))
+            for f in ("pairs.jsonl", "stats.json", "persona.md", "about.md", "sources"):
+                if os.path.exists(P(f)):
+                    os.replace(P(f), P("profiles", "self", f))
+            me = self.s.pop("me", None)
+            self.s["owner"] = me
+            self.s["profiles"] = {"self": {"full": me, "name": self.s.pop("name", None) or persona.first_name(me),
+                                           "notebook_id": self.s.pop("notebook_id", None),
+                                           "uploaded_at": self.s.pop("uploaded_at", None),
+                                           "prompt_v": self.s.pop("prompt_v", None)}}
+            self.s.pop("uploaded_for", None)
+            self.s["active"] = "self"
+            save_settings(self.s)
+        self.s.setdefault("profiles", {})
+        self.s.setdefault("active", "self")
+
+    # ---------- hồ sơ (mỗi bản sao 1 thư mục + 1 notebook) ----------
+    @property
+    def pid(self):
+        a = self.s.get("active")
+        return a if a in self.s["profiles"] else "self"
+
+    @property
+    def prof(self):
+        return self.s["profiles"].setdefault(self.pid, {})
+
+    def pp(self, *a, pid=None):
+        return P("profiles", pid or self.pid, *a)
+
+    @property
+    def name(self):
+        return self.prof.get("name") or "Bản sao"
+
+    def read(self, *a, default=""):
+        try:
+            return open(self.pp(*a), encoding="utf-8").read()
+        except OSError:
+            return default
+
+    def retriever(self, pid=None):
+        pid = pid or self.pid
+        if pid not in self._retrievers and os.path.exists(self.pp("pairs.jsonl", pid=pid)):
+            self._retrievers[pid] = Retriever(load_pairs(self.pp("pairs.jsonl", pid=pid)))
+        return self._retrievers.get(pid)
 
     # ---------- tác vụ chạy nền (xử lý file, đăng nhập, up nguồn) ----------
     def start(self, name, fn):
@@ -58,52 +115,89 @@ class App:
                 self.task["running"] = False
         threading.Thread(target=run, daemon=True).start()
 
-    @property
-    def name(self):
-        if not self.s.get("me") and os.path.exists(P("stats.json")):
-            self.s["me"] = json.load(open(P("stats.json"), encoding="utf-8")).get("me")
-        return self.s.get("name") or persona.first_name(self.s.get("me"))
-
-    @property
-    def retriever(self):
-        if self._retriever is None and os.path.exists(P("pairs.jsonl")):
-            self._retriever = Retriever(load_pairs(P("pairs.jsonl")))
-        return self._retriever
-
     def about_text(self):
-        try:
-            return open(P("about.md"), encoding="utf-8").read()
-        except OSError:
-            return (f"# Về {self.name}\n\n"
-                    "<!-- Viết vài dòng về bạn: học/làm ở đâu, thích gì, dạo này bận gì, bạn thân là ai...\n"
-                    "Bản sao chỉ nói chuyện đời bạn theo những gì có ở đây và trong tin nhắn. Đừng ghi SĐT, địa chỉ, mật khẩu. -->\n\n"
-                    "- Học / làm: \n- Sở thích: \n- Dạo này: \n")
+        who = "bạn" if self.pid == "self" else self.name
+        default = (f"# Về {self.name}\n\n"
+                   f"<!-- Viết vài dòng về {who}: học/làm ở đâu, thích gì, dạo này bận gì...\n"
+                   "Bản sao chỉ nói chuyện đời theo những gì có ở đây và trong tin nhắn. Đừng ghi SĐT, địa chỉ, mật khẩu. -->\n\n"
+                   "- Học / làm: \n- Sở thích: \n- Dạo này: \n")
+        return self.read("about.md", default=default)
 
     def state(self):
         st = None
-        if os.path.exists(P("stats.json")):
-            d = json.load(open(P("stats.json"), encoding="utf-8"))
-            st = {k: d.get(k) for k in ("me", "me_candidates", "threads_used", "groups", "pairs", "my_lines", "processed_at")}
+        try:
+            d = json.load(open(self.pp("stats.json", pid="self"), encoding="utf-8"))
+            st = {k: d.get(k) for k in ("me", "me_candidates", "threads_used", "groups", "pairs", "processed_at")}
+            st["people"] = [dict(x, pid=pid_for(x["name"])) for x in d.get("people", [])]
+        except (OSError, ValueError):
+            pass
         today = datetime.date.today().isoformat()
-        return {"stats": st, "name": self.name if st else None, "account": self.s.get("account"),
-                "notebook_id": self.s.get("notebook_id"), "uploaded_at": self.s.get("uploaded_at"),
-                "uploaded_for": self.s.get("uploaded_for"), "about": self.about_text(),
+        profiles = [{"pid": k, "name": v.get("name"), "full": v.get("full"), "ready": bool(v.get("notebook_id")),
+                     "self": k == "self"} for k, v in self.s["profiles"].items()]
+        return {"stats": st, "owner": self.s.get("owner"), "account": self.s.get("account"),
+                "profiles": profiles, "active": self.pid, "name": self.name,
+                "notebook_id": self.prof.get("notebook_id"), "uploaded_at": self.prof.get("uploaded_at"),
+                "processed": os.path.exists(self.pp("pairs.jsonl")), "about": self.about_text(),
                 "used_today": self.s.get("usage", {}).get(today, 0), "task": self.task,
-                "persona": open(P("persona.md"), encoding="utf-8").read() if os.path.exists(P("persona.md")) else ""}
+                "persona": self.read("persona.md"), "min_pairs": MIN_PAIRS}
+
+    def select(self, pid):
+        if pid not in self.s["profiles"]:
+            raise RuntimeError("Không có bản sao này")
+        self.s["active"] = pid
+        save_settings(self.s)
 
     # ---------- các bước ----------
+    def _build_profile(self, pid, target, log):
+        stats = fbexport.process(self.s["export_paths"], self.pp(pid=pid), me=target, log=log)
+        prof = self.s["profiles"].setdefault(pid, {})
+        prof.update(full=stats["me"], name=persona.first_name(stats["me"]))
+        with open(self.pp("persona.md", pid=pid), "w", encoding="utf-8") as f:
+            f.write(persona.build(stats, prof["name"]))
+        self._retrievers.pop(pid, None)
+        log("Đang dựng bộ tìm ví dụ...")
+        self.retriever(pid)
+        return stats
+
     def do_process(self, paths, me=None):
         def fn(log):
-            stats = fbexport.process(paths, DATA, me=me, log=log)
-            self.s.update(me=stats["me"], name=persona.first_name(stats["me"]), export_paths=paths)
+            self.s["export_paths"] = paths
+            stats = self._build_profile("self", me, log)
+            self.s["owner"] = stats["me"]
+            self.s["active"] = "self"
             save_settings(self.s)
-            with open(P("persona.md"), "w", encoding="utf-8") as f:
-                f.write(persona.build(stats, self.name))
-            self._retriever = None
-            log("Đang dựng bộ tìm ví dụ...")
-            _ = self.retriever
             log("Xong bước 1")
         self.start("process", fn)
+
+    def do_clone(self, name):
+        """Bản sao của một người từng nhắn với chủ máy: xử lý lại file với người đó làm 'TÔI', rồi up luôn."""
+        if not self.s.get("export_paths"):
+            raise RuntimeError("Làm bước 1 trước")
+        if not self.s.get("account"):
+            raise RuntimeError("Đăng nhập Google (bước 2) trước")
+        pid = pid_for(name)
+
+        def fn(log):
+            log(f"Đang xử lý tin nhắn của {name}...")
+            stats = self._build_profile(pid, name, log)
+            if stats["pairs"] < MIN_PAIRS:
+                self.delete_profile(pid)
+                raise RuntimeError(f"{name} chỉ có {stats['pairs']} cặp hỏi-đáp, cần ít nhất {MIN_PAIRS} để bắt chước")
+            self.s["active"] = pid
+            save_settings(self.s)
+            self._upload(log)
+        self.start("clone", fn)
+
+    def delete_profile(self, pid):
+        if pid == "self" or pid not in self.s["profiles"]:
+            raise RuntimeError("Không xoá được")
+        import shutil
+        shutil.rmtree(self.pp(pid=pid), ignore_errors=True)
+        del self.s["profiles"][pid]
+        self._retrievers.pop(pid, None)
+        if self.s.get("active") == pid:
+            self.s["active"] = "self"
+        save_settings(self.s)
 
     def do_login(self, fresh=False):
         def fn(log):
@@ -125,54 +219,62 @@ class App:
             acc = self.nlm.check()
             if not acc:
                 raise RuntimeError("Đăng nhập xong nhưng cookie không dùng được, thử lại")
+            if acc != self.s.get("account"):  # đổi tài khoản -> notebook cũ nằm bên tài khoản kia
+                for p in self.s["profiles"].values():
+                    p.pop("notebook_id", None)
             self.s["account"] = acc
             save_settings(self.s)
             log(f"Đã đăng nhập: {acc}")
         self.start("login", fn)
 
+    def _upload(self, log):
+        if not os.path.exists(self.pp("pairs.jsonl")):
+            raise RuntimeError("Chưa xử lý file Facebook (bước 1)")
+        log("Đang dựng file nguồn...")
+        about = self.about_text() + "\n\n" + self.read("persona.md")
+        files = sources.build(self.pp("pairs.jsonl"), self.pp("sources"), about, self.name)
+        log(f"{len(files)} file, {sum(os.path.getsize(f) for f in files) / 1e6:.1f}MB. Đang up lên NotebookLM...")
+        prompt = persona_prompt(self.name, self.read("persona.md"))
+        title = "MessClone" if self.pid == "self" else f"MessClone {self.pid}"
+        nb = self.nlm.setup(self.prof.get("notebook_id"), files, prompt, log, title=title)
+        self.prof.update(notebook_id=nb, uploaded_at=datetime.datetime.now().isoformat(timespec="seconds"),
+                         prompt_v=PROMPT_V)
+        save_settings(self.s)
+        log("Xong! Qua tab Chat để nói chuyện.")
+
     def do_upload(self):
-        def fn(log):
-            if not os.path.exists(P("pairs.jsonl")):
-                raise RuntimeError("Chưa xử lý file Facebook (bước 1)")
-            log("Đang dựng file nguồn...")
-            about = self.about_text() + "\n\n" + open(P("persona.md"), encoding="utf-8").read()
-            files = sources.build(P("pairs.jsonl"), P("sources"), about, self.name)
-            log(f"{len(files)} file, {sum(os.path.getsize(f) for f in files) / 1e6:.1f}MB. Đang up lên NotebookLM...")
-            prompt = persona_prompt(self.name, open(P("persona.md"), encoding="utf-8").read())
-            nb = self.nlm.setup(self.s.get("notebook_id"), files, prompt, log)
-            self.s.update(notebook_id=nb, uploaded_at=datetime.datetime.now().isoformat(timespec="seconds"),
-                          uploaded_for=self.s.get("me"), prompt_v=PROMPT_V)
-            save_settings(self.s)
-            log("Xong! Qua tab Chat để nói chuyện.")
-        self.start("upload", fn)
+        self.start("upload", self._upload)
 
     def do_about(self, text):
-        os.makedirs(DATA, exist_ok=True)
-        with open(P("about.md"), "w", encoding="utf-8") as f:
+        os.makedirs(self.pp(), exist_ok=True)
+        with open(self.pp("about.md"), "w", encoding="utf-8") as f:
             f.write(text)
-        nb = self.s.get("notebook_id")
-        if nb and os.path.isdir(P("sources")):
+        nb = self.prof.get("notebook_id")
+        if nb and os.path.isdir(self.pp("sources")):
+            path = self.pp("sources", "00_ve_toi.md")
+            persona_md = self.read("persona.md")
+
             def fn(log):
-                path = P("sources", "00_ve_toi.md")
                 with open(path, "w", encoding="utf-8") as f:
-                    f.write(text + "\n\n" + open(P("persona.md"), encoding="utf-8").read())
-                log("Đang cập nhật 'Về tôi' lên notebook...")
+                    f.write(text + "\n\n" + persona_md)
+                log("Đang cập nhật lên notebook...")
                 self.nlm.update_about(nb, path)
                 log("Đã cập nhật")
             self.start("about", fn)
 
     def chat(self, history, new_chat, memo=""):
-        nb = self.s.get("notebook_id")
+        nb = self.prof.get("notebook_id")
         if not nb:
-            raise RuntimeError("Chưa up dữ liệu lên NotebookLM (bước 3)")
+            raise RuntimeError("Bản sao này chưa up dữ liệu lên NotebookLM (bước 3)")
         if not history or history[-1]["role"] != "user":
             raise RuntimeError("Tin nhắn trống")
-        if self.s.get("prompt_v") != PROMPT_V:  # bản cũ: cài lại persona (có thêm phần memo)
-            self.nlm.set_prompt(nb, persona_prompt(self.name, open(P("persona.md"), encoding="utf-8").read()))
-            self.s["prompt_v"] = PROMPT_V
+        if self.prof.get("prompt_v") != PROMPT_V:  # bản cũ: cài lại persona
+            self.nlm.set_prompt(nb, persona_prompt(self.name, self.read("persona.md")))
+            self.prof["prompt_v"] = PROMPT_V
             save_settings(self.s)
         recent = "\n".join(m["text"] for m in history[-6:])
-        examples = self.retriever.search(recent, k=8) if self.retriever else []
+        r = self.retriever()
+        examples = r.search(recent, k=8) if r else []
         lines, memo = self.nlm.reply(nb, self.name, history, examples, new_chat, memo)
         today = datetime.date.today().isoformat()
         self.s["usage"] = {today: self.s.get("usage", {}).get(today, 0) + 1}
@@ -239,6 +341,12 @@ def make_handler(app, port):
                     app.do_process(body["paths"], body.get("me") or None)
                 elif route == "/api/login":
                     app.do_login(bool(body.get("fresh")))
+                elif route == "/api/clone":
+                    app.do_clone(body["name"])
+                elif route == "/api/select":
+                    app.select(body["pid"])
+                elif route == "/api/delete_profile":
+                    app.delete_profile(body["pid"])
                 elif route == "/api/upload":
                     app.do_upload()
                 elif route == "/api/about":

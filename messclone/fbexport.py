@@ -132,6 +132,9 @@ class Anonymizer:
         self.me = me
         self.map, self.full, self.given = {}, {}, {}
         self._re = None
+        parts = (me or "").split()
+        if len(parts) >= 2:  # họ tên đầy đủ của chính "TÔI" trong tin nhắn -> chỉ để tên gọi
+            self.full[me.lower()] = parts[-1]
 
     def alias(self, name):
         if name == self.me:
@@ -159,7 +162,7 @@ class Anonymizer:
         s = URL_RE.sub("[link]", s)
         s = EMAIL_RE.sub("[email]", s)
         s = PHONE_RE.sub("[sđt]", s)
-        if not self.map:
+        if not self.full:
             return s
         if self._re is None:
             self._compile()
@@ -213,6 +216,7 @@ def process(paths, out_dir, me=None, log=print):
 
     thread_no = {tid: n for n, tid in enumerate(sorted(threads))}
     pairs, my_turns, latencies, hours, per_thread = [], [], [], Counter(), {}
+    people_pairs, people_dm = Counter(), Counter()  # mỗi người có bao nhiêu lượt "rep người khác" -> clone được ai
     for tid, t in threads.items():
         turns = []
         for m in sorted(t["messages"], key=lambda m: m.get("timestamp_ms", 0)):
@@ -230,11 +234,17 @@ def process(paths, out_dir, me=None, log=print):
             else:
                 turns.append({"sender": sender, "lines": [txt], "start": ts, "end": ts})
 
+        senders = {x["sender"] for x in turns}
+        is_group = len(t["participants"]) > 2 or len(senders) > 2
+        for i in range(1, len(turns)):
+            a, b = turns[i - 1], turns[i]
+            if a["sender"] != b["sender"] and b["start"] - a["end"] <= MAX_REPLY_GAP_MS:
+                people_pairs[b["sender"]] += 1
+                if not is_group:
+                    people_dm[b["sender"]] += 1
         mine = [x for x in turns if x["sender"] == me]
         if len(mine) < 5:
             continue
-        senders = {x["sender"] for x in turns}
-        is_group = len(t["participants"]) > 2 or len(senders) > 2
         per_thread[thread_no[tid]] = {"type": "group" if is_group else "dm", "my_turns": len(mine)}
 
         for i, tr in enumerate(turns):
@@ -300,6 +310,9 @@ def process(paths, out_dir, me=None, log=print):
         "pct_lines_with_laugh": round(100 * sum(bool(re.search(r":\)\)|=\)\)|kk+|haha|hihi|=\)|:v|😂|🤣", l, re.I))
                                                 for l in all_lines) / n_lines, 1),
         "processed_at": datetime.now().isoformat(timespec="seconds"),
+        # tên thật chỉ nằm trong stats.json trên máy (để chọn người clone), không bao giờ được up lên
+        "people": [{"name": n, "pairs": c, "dm_pairs": people_dm[n]} for n, c in people_pairs.most_common(60)
+                   if n and n != me and n not in ("Facebook user", "Người dùng Facebook") and c >= 100][:40],
     }
 
     os.makedirs(out_dir, exist_ok=True)

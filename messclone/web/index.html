@@ -44,6 +44,20 @@ textarea{width:100%;min-height:160px;resize:vertical;font-family:ui-monospace,Co
 details summary{cursor:pointer;color:var(--muted);font-weight:600;margin-top:10px}
 pre.persona{white-space:pre-wrap;background:var(--bg);padding:12px;border-radius:10px;font-size:13px;max-height:320px;overflow:auto}
 .warn{font-size:13px;color:var(--muted);border-left:3px solid var(--accent-2);padding:4px 10px;margin-top:12px}
+.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:10px;max-height:340px;overflow:auto}
+.person{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.person .pa{width:32px;height:32px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font-weight:700;flex:none}
+.person .pi{flex:1;min-width:0}
+.person .pi b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.person .pi small{color:var(--muted)}
+.person button{padding:5px 10px;font-size:13px}
+.person.off{opacity:.45}
+#profSel{font-weight:600}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--text);max-width:520px;padding:20px}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h3{margin:0 0 8px}
+dialog p,dialog li{color:var(--muted);font-size:14px}
+dialog label{display:flex;gap:8px;align-items:flex-start;margin:12px 0;font-size:14px}
 
 /* chat */
 #chat{display:none;flex-direction:column;height:calc(100vh - 58px)}
@@ -76,6 +90,7 @@ pre.persona{white-space:pre-wrap;background:var(--bg);padding:12px;border-radius
 <body>
 <header>
   <div class="logo">Mess<span>Clone</span></div>
+  <select id="profSel" title="Đang dùng bản sao" style="display:none;margin-left:8px"></select>
   <nav>
     <button data-v="setup" class="on">Thiết lập</button>
     <button data-v="chat">Chat</button>
@@ -108,15 +123,22 @@ pre.persona{white-space:pre-wrap;background:var(--bg);padding:12px;border-radius
   </div>
 
   <div class="card" id="s3">
-    <h2><span class="num">3</span>Tạo bản sao</h2>
-    <p>Up tin nhắn đã ẩn danh lên một notebook NotebookLM riêng của bạn. Mất vài phút.</p>
+    <h2><span class="num">3</span>Tạo bản sao <small style="color:var(--muted);font-weight:500">· <span class="pname">bạn</span></small></h2>
+    <p>Up tin nhắn đã ẩn danh lên một notebook NotebookLM riêng. Mất vài phút. Bấm lại khi muốn cập nhật.</p>
     <div class="row"><button class="btn primary" id="doUpload">Tạo / cập nhật</button><span id="s3info"></span></div>
     <div class="log" id="log3"></div><div class="err" id="err3"></div>
   </div>
 
+  <div class="card" id="s5">
+    <h2><span class="num">+</span>Clone người khác</h2>
+    <p>Bắt chước một người từng nhắn với bạn (học từ tin họ nhắn với bạn và trong nhóm chung). Cần ít nhất <b id="minPairs">800</b> cặp hỏi-đáp. Mỗi bản sao có notebook riêng.</p>
+    <div id="people" class="people"></div>
+    <div class="log" id="log5"></div><div class="err" id="err5"></div>
+  </div>
+
   <div class="card" id="s4">
-    <h2><span class="num">✎</span>Về bạn <small style="color:var(--muted);font-weight:500">(tuỳ chọn, sửa lúc nào cũng được)</small></h2>
-    <p>Bản sao chỉ biết chuyện đời bạn qua tin nhắn và phần này. Ghi thêm để nó bớt bịa.</p>
+    <h2><span class="num">✎</span>Về <span class="pname">bạn</span> <small style="color:var(--muted);font-weight:500">(tuỳ chọn, sửa lúc nào cũng được)</small></h2>
+    <p>Bản sao chỉ biết chuyện đời qua tin nhắn và phần này. Ghi thêm để nó bớt bịa.</p>
     <textarea id="about"></textarea>
     <div class="row"><button class="btn" id="saveAbout">Lưu</button><span id="s4info"></span></div>
     <div class="log" id="log4"></div><div class="err" id="err4"></div>
@@ -127,7 +149,7 @@ pre.persona{white-space:pre-wrap;background:var(--bg);padding:12px;border-radius
 <section id="chat" class="view">
   <div class="chat-head">
     <div class="avatar" id="av">?</div>
-    <div class="who"><b id="cname">Bản sao</b><small>bản sao AI · có thể bịa</small></div>
+    <div class="who"><b id="cname">Bản sao</b><small id="csub">bản sao AI · không phải người thật · có thể bịa</small></div>
     <div class="right"><span id="quota"></span><button class="btn" id="newChat">Chat mới</button></div>
   </div>
   <div id="msgs"><div class="empty" id="empty">Nhắn gì đó đi 👋</div></div>
@@ -136,6 +158,21 @@ pre.persona{white-space:pre-wrap;background:var(--bg);padding:12px;border-radius
     <button id="send" title="Gửi">➤</button>
   </div>
 </section>
+
+<dialog id="disc">
+  <h3>Tạo bản sao của <span id="discName"></span>?</h3>
+  <p>Bản sao học từ tin nhắn người này gửi cho bạn và trong nhóm chung. Nội dung (đã ẩn danh tên) sẽ được up lên NotebookLM trong tài khoản Google của bạn.</p>
+  <ul>
+    <li>Đây là AI bắt chước, <b>không phải người thật</b>, có thể nói sai, bịa chuyện.</li>
+    <li>Không dùng để mạo danh, lừa đảo, quấy rối hay bôi nhọ người khác.</li>
+    <li>Nên hỏi ý người đó trước. Tin nhắn của họ là dữ liệu riêng tư của họ.</li>
+  </ul>
+  <label><input type="checkbox" id="discOk"> <span>Tôi tự chịu toàn bộ trách nhiệm về việc tạo và sử dụng bản sao này. Tác giả MessClone không chịu trách nhiệm cho bất kỳ hậu quả nào.</span></label>
+  <div class="row" style="justify-content:flex-end">
+    <button class="btn" id="discNo">Huỷ</button>
+    <button class="btn primary" id="discYes" disabled>Tạo bản sao</button>
+  </div>
+</dialog>
 
 <script>
 const TOKEN = "__TOKEN__";
@@ -164,7 +201,44 @@ $("#pickZip").onclick = async () => { const d = await api("/api/pick", {kind:"fi
 $("#pickDir").onclick = async () => { const d = await api("/api/pick", {kind:"folder"}); if(d.paths.length) setPaths(d.paths); };
 $("#pathIn").oninput = e => setPaths(e.target.value ? [e.target.value] : []);
 
-const STEP = {process:1, login:2, upload:3, about:4};
+const STEP = {process:1, login:2, upload:3, about:4, clone:5};
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* ---------- clone người khác ---------- */
+let cloneTarget = null;
+$("#discOk").onchange = e => $("#discYes").disabled = !e.target.checked;
+$("#discNo").onclick = () => $("#disc").close();
+$("#discYes").onclick = () => { $("#disc").close(); run("/api/clone", {name: cloneTarget}, 5); };
+function askClone(name){
+  cloneTarget = name; $("#discName").textContent = name;
+  $("#discOk").checked = false; $("#discYes").disabled = true; $("#disc").showModal();
+}
+async function selectProfile(pid){
+  await api("/api/select", {pid}); resetChat(); await poll();
+}
+$("#profSel").onchange = e => selectProfile(e.target.value);
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-act]"); if(!b) return;
+  const name = b.dataset.name, pid = b.dataset.pid;
+  if(b.dataset.act === "clone") askClone(name);
+  if(b.dataset.act === "use"){ await selectProfile(pid); show("chat"); }
+  if(b.dataset.act === "del" && confirm(`Xoá bản sao ${name}? (notebook trên NotebookLM vẫn còn, xoá tay nếu muốn)`)){
+    await api("/api/delete_profile", {pid}); await poll();
+  }
+});
+function renderPeople(){
+  const st = S.stats, box = $("#people");
+  $("#minPairs").textContent = S.min_pairs;
+  if(!st || !st.people){ box.innerHTML = '<p>Làm bước 1 trước.</p>'; return; }
+  const have = Object.fromEntries(S.profiles.map(p => [p.pid, p]));
+  box.innerHTML = st.people.map(p => {
+    const ok = p.pairs >= S.min_pairs, h = have[p.pid];
+    const btn = h ? `<button class="btn" data-act="use" data-pid="${p.pid}">Chat</button><button class="btn" data-act="del" data-pid="${p.pid}" data-name="${esc(p.name)}" title="Xoá">✕</button>`
+                  : `<button class="btn" data-act="clone" data-name="${esc(p.name)}" ${ok ? "" : "disabled"}>Clone</button>`;
+    return `<div class="person ${ok || h ? "" : "off"}"><div class="pa">${esc(p.name[0] || "?")}</div>
+      <div class="pi"><b>${esc(p.name)}</b><small>${p.pairs.toLocaleString()} lượt rep · ${p.dm_pairs ? "có chat riêng" : "chỉ trong nhóm"}</small></div>${btn}</div>`;
+  }).join("") || "<p>Không ai đủ tin nhắn.</p>";
+}
 async function run(path, body, step){
   $("#err" + step).textContent = "";
   try{ await api(path, body); poll(); }
@@ -188,7 +262,14 @@ function render(){
   const st = S.stats, t = S.task;
   $("#s1").classList.toggle("done", !!st);
   $("#s2").classList.toggle("done", !!S.account);
-  $("#s3").classList.toggle("done", !!S.notebook_id && S.uploaded_for === (st && st.me));
+  $("#s3").classList.toggle("done", !!S.notebook_id);
+  const self = S.active === "self", cur = S.profiles.find(p => p.pid === S.active) || {};
+  document.querySelectorAll(".pname").forEach(e => e.textContent = self ? "bạn" : S.name);
+  $("#csub").textContent = self ? "bản sao AI của bạn · không phải người thật · có thể bịa"
+                                : `bản sao AI của ${cur.full || S.name} · KHÔNG phải người thật · có thể bịa`;
+  $("#profSel").style.display = S.profiles.length > 1 ? "" : "none";
+  $("#profSel").innerHTML = S.profiles.map(p => `<option value="${p.pid}" ${p.pid===S.active?"selected":""}>${p.self ? "Bản thân" : esc(p.full || p.name)}${p.ready ? "" : " (chưa up)"}</option>`).join("");
+  renderPeople();
   $("#s1info").innerHTML = st ? `<span class="stat"><b>${st.pairs.toLocaleString()}</b> cặp hỏi-đáp</span><span class="stat"><b>${st.threads_used}</b> đoạn chat</span><span class="stat">là <b>${st.me}</b></span>` : "";
   if(st && st.me_candidates){
     $("#meRow").style.display = "flex";
@@ -213,6 +294,7 @@ function render(){
   }
   const b = t.running;
   ["#doProcess","#doLogin","#doLoginFresh","#doUpload","#saveAbout","#pickZip","#pickDir"].forEach(s => $(s).disabled = b);
+  document.querySelectorAll("#people button").forEach(x => { if(b) x.disabled = true; });
 }
 $("#about").oninput = () => $("#about").dataset.touched = 1;
 
@@ -220,7 +302,7 @@ async function poll(){
   S = await api("/api/state");
   render();
   if(S.task.running) setTimeout(poll, 1000);
-  else if(lastTask === "upload" && !S.task.error && S.task.name === "upload") show("chat");
+  else if((lastTask === "upload" || lastTask === "clone") && !S.task.error && S.task.name === lastTask){ resetChat(); show("chat"); }
   lastTask = S.task.running ? S.task.name : null;
 }
 
@@ -267,7 +349,8 @@ $("#send").onclick = send;
 $("#inp").addEventListener("keydown", e => { if(e.key === "Enter" && !e.shiftKey){ e.preventDefault(); send(); } });
 function autosize(){ const i = $("#inp"); i.style.height = "42px"; i.style.height = Math.min(140, i.scrollHeight) + "px"; }
 $("#inp").addEventListener("input", autosize);
-$("#newChat").onclick = () => { history = []; newChat = true; memo = ""; msgs.innerHTML = '<div class="empty" id="empty">Nhắn gì đó đi 👋</div>'; $("#inp").focus(); };
+function resetChat(){ history = []; newChat = true; memo = ""; msgs.innerHTML = '<div class="empty" id="empty">Nhắn gì đó đi 👋</div>'; }
+$("#newChat").onclick = () => { resetChat(); $("#inp").focus(); };
 
 poll().then(() => { if(S.notebook_id && S.stats) show("chat"); });
 </script>

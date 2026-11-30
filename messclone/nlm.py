@@ -83,13 +83,13 @@ class NLM:
         except Exception:
             return None
 
-    def setup(self, notebook_id, files, prompt, log=print):
+    def setup(self, notebook_id, files, prompt, log=print, title=NOTEBOOK_TITLE):
         async def go():
             from notebooklm._types.enums import ChatGoal, ChatResponseLength
             c = await self._client()
             nb_id = notebook_id
             if nb_id not in {n.id for n in await c.notebooks.list()}:
-                nb_id = (await c.notebooks.create(NOTEBOOK_TITLE)).id
+                nb_id = (await c.notebooks.create(title)).id
                 log("Đã tạo notebook mới")
             await c.chat.configure(nb_id, goal=ChatGoal.CUSTOM, response_length=ChatResponseLength.SHORTER,
                                    custom_prompt=prompt)
