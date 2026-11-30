@@ -1,5 +1,5 @@
 """Server web chạy trên máy (chỉ nghe 127.0.0.1) + giao diện ở web/index.html."""
-import datetime, json, os, secrets, socket, subprocess, sys, threading, traceback, webbrowser
+import datetime, json, os, re, secrets, socket, subprocess, sys, threading, traceback, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import fbexport, persona, sources
@@ -133,7 +133,8 @@ class App:
             pass
         today = datetime.date.today().isoformat()
         profiles = [{"pid": k, "name": v.get("name"), "full": v.get("full"), "ready": bool(v.get("notebook_id")),
-                     "self": k == "self", "uploaded_at": v.get("uploaded_at")} for k, v in self.s["profiles"].items()]
+                     "self": k == "self", "uploaded_at": v.get("uploaded_at"), "avatar": self.avatar_ver(k)}
+                    for k, v in self.s["profiles"].items()]
         return {"stats": st, "owner": self.s.get("owner"), "account": self.s.get("account"),
                 "export_paths": self.s.get("export_paths") or [],
                 "profiles": profiles, "active": self.pid, "name": self.name,
@@ -141,6 +142,31 @@ class App:
                 "processed": os.path.exists(self.pp("pairs.jsonl")), "about": self.about_text(),
                 "used_today": self.s.get("usage", {}).get(today, 0), "task": self.task,
                 "persona": self.read("persona.md"), "min_pairs": MIN_PAIRS, "behavior": self.behavior()}
+
+    def avatar_ver(self, pid):
+        path = self.pp("avatar.jpg", pid=pid)
+        return int(os.path.getmtime(path)) if os.path.exists(path) else None
+
+    def set_avatar(self, pid, data_url):
+        """Ảnh đại diện cho một bản sao. Trình duyệt đã cắt vuông + thu nhỏ, ở đây chỉ kiểm tra rồi lưu."""
+        import base64
+        if pid not in self.s["profiles"]:
+            raise RuntimeError("Không có bản sao này")
+        if not data_url:  # xoá ảnh
+            path = self.pp("avatar.jpg", pid=pid)
+            if os.path.exists(path):
+                os.remove(path)
+            return
+        m = re.match(r"data:image/(jpeg|png|webp);base64,(.+)$", data_url, re.S)
+        if not m:
+            raise RuntimeError("Ảnh không hợp lệ")
+        raw = base64.b64decode(m.group(2))
+        is_img = raw[:3] == bytes([0xFF, 0xD8, 0xFF]) or raw[:4] == bytes([0x89, 0x50, 0x4E, 0x47]) or raw[8:12] == b"WEBP"
+        if len(raw) > 1_500_000 or not is_img:
+            raise RuntimeError("Ảnh không hợp lệ hoặc quá lớn")
+        os.makedirs(self.pp(pid=pid), exist_ok=True)
+        with open(self.pp("avatar.jpg", pid=pid), "wb") as f:
+            f.write(raw)
 
     def select(self, pid):
         if pid not in self.s["profiles"]:
@@ -374,6 +400,13 @@ def make_handler(app, port):
                 return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
             if self.path == "/api/state":
                 return self._send(200, app.state())
+            m = re.match(r"^/avatar/(self|p_[0-9a-f]{10})(\?.*)?$", self.path)
+            if m:
+                path = P("profiles", m.group(1), "avatar.jpg")
+                if os.path.exists(path):
+                    raw = open(path, "rb").read()
+                    ctype = "image/png" if raw[:4] == bytes([0x89, 0x50, 0x4E, 0x47]) else "image/webp" if raw[8:12] == b"WEBP" else "image/jpeg"
+                    return self._send(200, raw, ctype)
             self._send(404, {"error": "not found"})
 
         def do_POST(self):
@@ -398,6 +431,8 @@ def make_handler(app, port):
                     app.do_clone(body["name"])
                 elif route == "/api/select":
                     app.select(body["pid"])
+                elif route == "/api/avatar":
+                    app.set_avatar(body["pid"], body.get("data"))
                 elif route == "/api/delete_profile":
                     app.delete_profile(body["pid"])
                 elif route == "/api/upload":

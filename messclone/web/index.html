@@ -105,7 +105,7 @@ button,select,summary,[role=button]{cursor:pointer;font:inherit;color:inherit}
 .b.me.more{border-bottom-left-radius:4px}
 .b.me.cont{border-top-left-radius:4px}
 .b.big{background:none!important;font-size:42px;line-height:1.1;padding:2px 0}  /* emoji đứng một mình: to, không bong bóng */
-.b.me.tail::before,.typing.tail::before{content:attr(data-i);position:absolute;left:-36px;bottom:0;width:28px;height:28px;border-radius:50%;background:var(--c,#5B6B82);color:#fff;font-size:12px;font-weight:600;display:grid;place-items:center}
+.b.me.tail::before,.typing.tail::before{content:attr(data-i);position:absolute;left:-36px;bottom:0;width:28px;height:28px;border-radius:50%;background:var(--img,none) center/cover,var(--c,#5B6B82);color:#fff;font-size:12px;font-weight:600;display:grid;place-items:center}
 .b.me.big.tail::before{bottom:4px}
 .b.likebig{color:var(--blue-2);padding:0}
 .b.likebig svg{width:44px;height:44px;display:block}
@@ -121,6 +121,11 @@ button,select,summary,[role=button]{cursor:pointer;font:inherit;color:inherit}
 .typing.user-typing i{background:#fff}
 .seen{align-self:flex-end;width:14px;height:14px;border-radius:50%;background:var(--c,#5B6B82);color:#fff;font-size:8px;font-weight:700;display:grid;place-items:center;margin:4px 2px 0}
 .seen::before{content:attr(data-i)}
+.seen{background:var(--img,none) center/cover,var(--c,#5B6B82)}
+.av.img{background:var(--img) center/cover,var(--c,#5B6B82);color:transparent}
+#msgs.has-img .tail::before,#msgs.has-img .seen::before{content:""}  /* có ảnh thì bỏ chữ cái */
+.av.pick{cursor:pointer}
+.av.pick:hover{filter:brightness(1.12)}
 .b.has-react{margin-bottom:14px}
 .react{position:absolute;bottom:-14px;left:-6px;background:var(--raise);border-radius:999px;font-size:13px;line-height:1;padding:3px 4px;box-shadow:0 1px 3px rgba(0,0,0,.5)}
 .b.unsent{background:none!important;border:1px solid var(--line);color:var(--ink-3);font-style:italic}
@@ -291,7 +296,8 @@ dialog input[type=checkbox]{width:18px;height:18px;margin-top:2px;flex:none;acce
     <section id="chat" class="view" aria-label="Chat">
       <div class="head">
         <button class="back" data-back aria-label="Quay lại"><svg class="i"><use href="#i-back"/></svg></button>
-        <div class="av sm online" id="av">?</div>
+        <div class="av sm online pick" id="av" role="button" tabindex="0" title="Đổi ảnh đại diện" aria-label="Đổi ảnh đại diện">?</div>
+        <input type="file" id="avFile" accept="image/*" hidden>
         <div class="who"><b><span id="cname">Bản sao</span><span class="ai" title="Bản sao AI, không phải người thật">AI</span></b><small id="csub">Đang hoạt động</small></div>
         <span id="quota"></span>
         <div class="seg" role="group" aria-label="Cách bản sao trả lời">
@@ -304,6 +310,7 @@ dialog input[type=checkbox]{width:18px;height:18px;margin-top:2px;flex:none;acce
           <label><input type="checkbox" id="optSeen"> Cho phép seen rồi không trả lời</label>
           <p><b>Giống thật</b>: chờ bạn nhắn xong, trả lời theo thời gian thật của người đó (tối đa 3 phút), có đã xem, gõ rồi xoá, thu hồi tin.</p>
           <p><b>Nhanh</b>: bạn ngừng gõ 2 giây là trả lời ngay.</p>
+          <div class="row" style="margin-top:4px"><button class="btn" id="avChange" type="button">Đổi ảnh đại diện</button><button class="btn link" id="avRemove" type="button">Xoá ảnh</button></div>
           <p style="margin-top:8px">Đây là bản sao AI, không phải người thật, có thể bịa chuyện.</p>
         </div></details>
       </div>
@@ -440,6 +447,11 @@ async function api(path, body){
 /* màu avatar cố định theo tên, như Messenger khi chưa có ảnh */
 const PALETTE = ["#1877F2","#E0457B","#F28C28","#2EAD6B","#8B5CF6","#0EA5A4","#D64545","#4F6D8F"];
 function colorFor(name){ let h = 0; for(const ch of String(name || "")) h = (h * 31 + ch.codePointAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; }
+const avUrl = p => p && p.avatar ? `/avatar/${p.pid}?v=${p.avatar}` : "";
+function avStyle(p, name){  // màu theo tên; có ảnh thì phủ ảnh lên
+  const u = avUrl(p);
+  return `--c:${colorFor(name)}${u ? `;--img:url('${u}')` : ""}`;
+}
 const ini = n => (String(n || "?").trim().split(/\s+/).pop() || "?")[0].toUpperCase();
 
 /* ---------- điều hướng ---------- */
@@ -631,7 +643,7 @@ function renderSide(){
     const sub = lm ? `${esc(lm.text)} · ${ago(lm.t)}` : !p.ready ? "Chưa tạo xong, mở Thiết lập" : p.self ? "Bản sao của chính bạn" : "Học từ chat riêng với bạn";
     const on = view === "chat" && p.pid === S.active ? " on" : "";
     return `<button class="item${on}" data-act="use" data-pid="${p.pid}" ${p.ready ? "" : "disabled"}>
-      <span class="av online" style="--c:${colorFor(p.full || p.name)}">${esc(ini(nm))}</span>
+      <span class="av online${p.avatar ? " img" : ""}" style="${avStyle(p, p.full || p.name)}">${esc(ini(nm))}</span>
       <span class="meta"><b>${esc(nm)} <span class="ai">AI</span></b><small>${sub}</small></span></button>`;
   }).join("") : `<div class="side-empty">${q ? "Không có bản sao nào khớp." : "Chưa có bản sao nào. Mở Thiết lập để bắt đầu."}</div>`;
 
@@ -648,8 +660,34 @@ function renderSide(){
       <span class="meta"><b>${esc(p.name)}</b><small>${p.dm_pairs.toLocaleString("vi-VN")} lần trả lời bạn</small></span>${btn}</div>`;
   }).join("") || `<div class="side-empty">${q ? "Không ai khớp." : "Không còn ai đủ tin nhắn."}</div>`;
   const own = S.owner || "";
-  $("#meAv").textContent = ini(own); $("#meAv").style.setProperty("--c", colorFor(own)); $("#meAv").title = own;
+  const selfP = S.profiles.find(p => p.self);
+  $("#meAv").textContent = ini(own); $("#meAv").title = own;
+  $("#meAv").setAttribute("style", avStyle(selfP, own)); $("#meAv").classList.toggle("img", !!(selfP && selfP.avatar));
 }
+
+/* ---------- ảnh đại diện ---------- */
+function pickAvatar(){ if(S && S.active) $("#avFile").click(); }
+$("#av").onclick = pickAvatar;
+$("#av").onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); pickAvatar(); } };
+$("#avChange").onclick = () => { document.querySelector(".opts").open = false; pickAvatar(); };
+$("#avRemove").onclick = async () => { document.querySelector(".opts").open = false; await api("/api/avatar", {pid: S.active, data: null}); await poll(); renderIntroIfEmpty(); };
+document.addEventListener("click", e => { if(e.target.closest("[data-avpick]")) pickAvatar(); });
+$("#avFile").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if(!f) return;
+  try{
+    const img = await createImageBitmap(f);
+    const side = Math.min(img.width, img.height), size = Math.min(320, side);
+    const sx = (img.width - side) / 2;
+    const sy = img.height > img.width ? (img.height - side) * 0.25 : (img.height - side) / 2;  // ảnh dọc: lệch lên trên giữ mặt
+    const cv = document.createElement("canvas"); cv.width = cv.height = size;
+    const g = cv.getContext("2d"); g.imageSmoothingQuality = "high";
+    g.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+    await api("/api/avatar", {pid: S.active, data: cv.toDataURL("image/jpeg", 0.88)});
+    await poll(); renderIntroIfEmpty();
+  }catch(err){ bubble("sys e", "Không đọc được ảnh này: " + err.message); }
+};
+function renderIntroIfEmpty(){ if(!history.length) renderIntro(); else { const iv = msgs.querySelector(".intro .av"); const p = S.profiles.find(p => p.pid === S.active); if(iv && p){ iv.setAttribute("style", avStyle(p, p.full || p.name)); iv.classList.toggle("img", !!p.avatar); } } }
 
 /* ---------- vẽ lại theo trạng thái ---------- */
 function render(){
@@ -710,8 +748,13 @@ function render(){
   $("#s4 h3 .pname").textContent = self ? "bạn" : S.name;
   $("#csub").textContent = S.notebook_id ? "Bản sao AI · đang hoạt động" : "Chưa sẵn sàng";
   const c = colorFor(curP.full || curP.name || S.name);
-  $("#av").textContent = ini(full); $("#av").style.setProperty("--c", c);
+  const u = avUrl(curP);
+  $("#av").textContent = ini(full); $("#av").setAttribute("style", avStyle(curP, curP.full || curP.name || S.name));
+  $("#av").classList.toggle("img", !!u);
   $("#msgs").style.setProperty("--c", c);
+  u ? $("#msgs").style.setProperty("--img", `url('${u}')`) : $("#msgs").style.removeProperty("--img");
+  $("#avRemove").style.display = u ? "" : "none";
+  $("#msgs").classList.toggle("has-img", !!u);
   $("#cname").textContent = full;
   $("#quota").textContent = S.used_today ? `${S.used_today}/50 lượt hôm nay` : "";
   if(document.activeElement !== $("#about") && !$("#about").dataset.touched) $("#about").value = S.about;
@@ -758,7 +801,7 @@ function sampleQ(q, dflt){  // bốc 1 giá trị theo phân bố thật (11 m�
   return i >= 10 ? q[10] : q[i] + (q[i+1] - q[i]) * (u - i);
 }
 let lastStamp = 0;
-const curInitial = () => ini($("#cname").textContent);
+const curInitial = () => { const p = S && S.profiles.find(p => p.pid === S.active); return p && p.avatar ? "" : ini($("#cname").textContent); };
 function stamp(){  // mốc giờ ở đầu cuộc chat và sau khi im hơn 10 phút, như Messenger
   if(Date.now() - lastStamp < 10 * 60 * 1000) return;
   lastStamp = Date.now();
@@ -816,7 +859,7 @@ function renderIntro(){
   const txt = !S.notebook_id ? "Bản sao này chưa sẵn sàng. Mở Thiết lập để tạo."
     : self ? `Bản sao AI học từ ${S.stats ? S.stats.pairs.toLocaleString("vi-VN") + " cặp tin nhắn" : "tin nhắn"} của bạn. Nhắn thử như nhắn với bạn bè.`
     : `Bản sao AI học từ chat riêng giữa bạn và ${full}. Không phải người thật, có thể bịa.`;
-  msgs.innerHTML = `<div class="intro"><div class="av" style="--c:${colorFor(cur.full || cur.name || S.name)}">${esc(ini(full))}</div>
+  msgs.innerHTML = `<div class="intro"><div class="av pick${cur.avatar ? " img" : ""}" data-avpick role="button" tabindex="0" title="Đổi ảnh đại diện" style="${avStyle(cur, cur.full || cur.name || S.name)}">${esc(ini(full))}</div>
     <b>${esc(full)} <span class="ai">AI</span></b><p>${esc(txt)}</p></div>`;
 }
 const typeMs = line => mode === "fast" ? 120 : clamp(500 + line.length * 120, 800, 7000);
