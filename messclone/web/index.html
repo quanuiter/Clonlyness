@@ -408,7 +408,7 @@ dialog input[type=checkbox]{width:18px;height:18px;margin-top:2px;flex:none;acce
         <div class="extra" id="s6">
           <h3 id="hosoTitle">Hồ sơ theo thời gian</h3>
           <p id="hosoDesc">Tổng hợp diễn biến qua từng giai đoạn để bản sao biết chuyện nào đã xảy ra lúc nào.</p>
-          <div class="row"><button class="btn primary" id="doHoso" type="button">Tạo hồ sơ</button><span id="hosoCost" style="color:var(--ink-2);font-size:13.5px"></span></div>
+          <div class="row"><select id="hosoLevel" aria-label="Mức chi tiết"><option value="vua">Vừa</option><option value="chitiet">Chi tiết</option></select><button class="btn primary" id="doHoso" type="button">Tạo hồ sơ</button><span id="hosoCost" style="color:var(--ink-2);font-size:13.5px"></span></div>
           <div class="prog" id="prog6"><div class="top"><span id="prog6t">Đang viết hồ sơ</span><span id="prog6p"></span></div>
             <div class="bar" id="bar6"><i></i></div><details><summary>Chi tiết</summary><div class="log" id="log6"></div></details></div>
           <span class="err" id="err6"></span>
@@ -586,10 +586,12 @@ $("#saveAbout").onclick = async () => {
 };
 $("#about").oninput = () => $("#about").dataset.touched = 1;
 $("#hoso").oninput = () => $("#hoso").dataset.touched = 1;
+$("#hosoLevel").onchange = () => render();
 $("#doHoso").onclick = () => {
   if(S.hoso && !confirm("Tạo lại sẽ thay hồ sơ hiện tại (kể cả chỗ bạn đã sửa). Tiếp tục?")) return;
-  if(!confirm(`Tạo hồ sơ sẽ hỏi NotebookLM khoảng ${S.hoso_q} câu (tính vào ~50 lượt mỗi ngày). Tiếp tục?`)) return;
-  $("#hoso").dataset.touched = ""; run("/api/hoso", {}, "#err6");
+  const lv = $("#hosoLevel").value, cost = (S.hoso_q || {})[lv];
+  if(!confirm(`Tạo hồ sơ sẽ hỏi NotebookLM khoảng ${cost} câu (tính vào ~50 lượt mỗi ngày). Tiếp tục?`)) return;
+  $("#hoso").dataset.touched = ""; run("/api/hoso", {level: lv}, "#err6");
 };
 $("#saveHoso").onclick = async () => {
   $("#s6info").textContent = "";
@@ -786,9 +788,13 @@ function render(){
     ? "Bạn qua từng giai đoạn: học/làm gì, bận gì, chơi với nhóm nào. Bản sao dựa vào đây để biết chuyện nào đã xảy ra lúc nào."
     : `Hai người quen từ khi nào, giai đoạn nào thân, chuyện gì đã xảy ra, câu đùa riêng. Bản sao ${S.name} dựa vào đây để nhắc chuyện cũ cho đúng.`;
   $("#doHoso").textContent = S.hoso ? "Tạo lại hồ sơ" : "Tạo hồ sơ";
-  $("#doHoso").disabled = busy || !S.notebook_id || !S.hoso_q;
+  const lv = $("#hosoLevel").value, cost = (S.hoso_q || {})[lv];
+  $("#doHoso").disabled = busy || !S.notebook_id || !cost;
+  $("#hosoLevel").disabled = busy || !cost;
   $("#hosoCost").textContent = !S.notebook_id ? "Tạo bản sao trước đã"
-    : !S.hoso_q ? "Làm lại bước 1 rồi Cập nhật bản sao để có mốc thời gian" : `Tốn khoảng ${S.hoso_q} lượt chat`;
+    : !cost ? "Làm lại bước 1 rồi Cập nhật bản sao để có mốc thời gian"
+    : lv === "chitiet" ? `${cost - 1} giai đoạn, kể theo từng tháng, tốn khoảng ${cost} lượt chat`
+    : `${cost - 1} giai đoạn, tốn khoảng ${cost} lượt chat`;
   $("#hosoBox").style.display = S.hoso ? "" : "none";
   if(document.activeElement !== $("#hoso") && !$("#hoso").dataset.touched) $("#hoso").value = S.hoso || "";
   $("#saveHoso").disabled = busy;

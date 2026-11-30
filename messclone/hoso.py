@@ -29,8 +29,10 @@ def _vn(ym):
     return f"{m}/{y}"
 
 
-def periods(tl, max_n=MAX_PERIODS):
+def periods(tl, max_n=MAX_PERIODS, level=None):
     """Gộp các nửa năm có tin thành tối đa max_n giai đoạn, ưu tiên gộp những nửa năm ít tin nằm cạnh nhau."""
+    if level:
+        max_n = LEVELS.get(level, LEVELS["vua"])["periods"]
     vol = defaultdict(int)
     for ym, row in tl.get("months", {}).items():
         vol[_half(ym)] += row[0] + row[1]
@@ -59,29 +61,52 @@ def _in_period(p):
     return want
 
 
-def questions(name, partner, ps):
+LEVELS = {  # mức chi tiết: số giai đoạn tối đa, độ dài mỗi giai đoạn, độ dài tổng quan
+    "vua": {"periods": 6, "words": "300 đến 450", "summary": "250 đến 350"},
+    "chitiet": {"periods": 12, "words": "500 đến 800", "summary": "350 đến 500"},
+}
+
+
+def questions(name, partner, ps, level="vua"):
+    L = LEVELS.get(level, LEVELS["vua"])
     rules = ("Chỉ dựa vào tin nhắn trong nguồn, không suy đoán, không bịa; chuyện không chắc thì bỏ qua. "
-             "Viết tiếng Việt, gạch đầu dòng ngắn, khoảng 150 đến 220 chữ, ghi tháng khi nhắc sự kiện. "
-             "Tên người khác trong nguồn đã ẩn danh (NgườiN), cứ giữ nguyên.")
+             "Tên người khác đã ẩn danh (NgườiN), cứ giữ nguyên. Viết tiếng Việt, cụ thể (ai, làm gì, khi nào, kết quả ra sao), "
+             "tránh câu chung chung kiểu 'hai người thân thiết'. Được trích nguyên văn vài câu ngắn đặc trưng. ")
     qs = []
     for p in ps:
         when = f"từ {_vn(p['from'])} đến {_vn(p['to'])}"
         if partner:
-            q = (f"Trong nguồn, dòng 'TÔI:' là {name}, dòng 'BẠN:' là {partner}. Mô tả mối quan hệ của hai người {when}: "
-                 f"hay nói chuyện gì; chuyện đáng nhớ đã xảy ra; mức thân và cách nói chuyện (xưng hô, biệt danh, câu đùa riêng); "
-                 f"kèo hẹn, việc giúp đỡ nhau; chuyện riêng và tâm trạng {name} kể. {rules}")
+            q = (f"Trong nguồn, dòng 'TÔI:' là {name}, dòng 'BẠN:' là {partner}. Viết hồ sơ mối quan hệ của hai người {when}, "
+                 f"đúng các mục sau (mục nào không có thông tin thì bỏ):\n"
+                 f"Tóm tắt giai đoạn: 2 đến 3 câu.\n"
+                 f"Diễn biến theo tháng: với TỪNG tháng có tin nhắn trong giai đoạn này, 1 đến 3 gạch đầu dòng: chuyện gì xảy ra, ai kể, kết quả.\n"
+                 f"Chủ đề hay nói.\n"
+                 f"Cách nói chuyện: xưng hô, biệt danh, câu cửa miệng, câu đùa riêng.\n"
+                 f"Kèo hẹn và giúp đỡ nhau.\n"
+                 f"Chuyện riêng, tâm trạng {name} kể.\n"
+                 f"Người, nhóm, nơi chốn hay được nhắc.\n"
+                 f"{rules}Độ dài khoảng {L['words']} chữ.")
         else:
-            q = (f"Trong nguồn, dòng 'TÔI:' là {name}. Mô tả đời sống của {name} {when}: đang học hay làm gì, bận chuyện gì, "
-                 f"chơi với những nhóm nào (dùng tên nhóm chat nếu có), sở thích, chuyện đáng nhớ, tâm trạng. {rules}")
+            q = (f"Trong nguồn, dòng 'TÔI:' là {name}. Viết hồ sơ đời sống của {name} {when}, đúng các mục sau (mục nào không có thì bỏ):\n"
+                 f"Tóm tắt giai đoạn: 2 đến 3 câu.\n"
+                 f"Diễn biến theo tháng: với TỪNG tháng có tin nhắn, 1 đến 3 gạch đầu dòng: chuyện gì xảy ra.\n"
+                 f"Học hành, công việc.\n"
+                 f"Các nhóm bạn và mối quan hệ chính (dùng tên nhóm chat nếu có).\n"
+                 f"Sở thích: game, phim, thể thao, đồ ăn...\n"
+                 f"Tâm trạng, chuyện riêng.\n"
+                 f"Nơi chốn, sự kiện hay được nhắc.\n"
+                 f"{rules}Độ dài khoảng {L['words']} chữ.")
         qs.append((q, _in_period(p)))
     if partner:
-        q = (f"Dòng 'TÔI:' là {name}, dòng 'BẠN:' là {partner}. Tóm tắt toàn bộ mối quan hệ của hai người: quen nhau từ khi nào, "
-             f"kiểu quan hệ (bạn học, bạn thân, đồng nghiệp...), thân tới mức nào, cách nói chuyện đặc trưng, chủ đề chung, "
-             f"biệt danh và câu đùa riêng, những chuyện quan trọng nhất. Chỉ dựa vào nguồn, 120 đến 180 chữ, gạch đầu dòng.")
+        q = (f"Dòng 'TÔI:' là {name}, dòng 'BẠN:' là {partner}. Viết tổng quan mối quan hệ của hai người, đúng các mục:\n"
+             f"Quen nhau từ khi nào, trong bối cảnh nào.\nKiểu quan hệ và mức thân thay đổi ra sao qua các năm.\n"
+             f"Cách nói chuyện đặc trưng (xưng hô, biệt danh, câu cửa miệng, câu đùa riêng).\nChủ đề và sở thích chung.\n"
+             f"Những mốc quan trọng nhất (ghi tháng/năm).\n{rules}Độ dài khoảng {L['summary']} chữ.")
     else:
-        q = (f"Dòng 'TÔI:' là {name}. Tóm tắt {name} là người thế nào qua tin nhắn: đang ở giai đoạn nào của cuộc sống, học/làm gì, "
-             f"sở thích, tính cách khi nhắn tin, những nhóm bạn chính, những chuyện quan trọng nhất theo thời gian. "
-             f"Chỉ dựa vào nguồn, 120 đến 180 chữ, gạch đầu dòng.")
+        q = (f"Dòng 'TÔI:' là {name}. Viết tổng quan về {name} qua tin nhắn, đúng các mục:\n"
+             f"Đang ở giai đoạn nào của cuộc sống, học/làm gì qua các năm.\nTính cách khi nhắn tin.\n"
+             f"Những nhóm bạn và người hay nói chuyện nhất.\nSở thích.\nNhững mốc quan trọng nhất (ghi tháng/năm).\n"
+             f"{rules}Độ dài khoảng {L['summary']} chữ.")
     qs.insert(0, (q, None))
     return qs
 

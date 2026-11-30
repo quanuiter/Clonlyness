@@ -320,9 +320,9 @@ class App:
 
     def hoso_cost(self):
         tl = self._stats().get("timeline")
-        return len(hoso.periods(tl)) + 1 if tl else 0
+        return {lv: len(hoso.periods(tl, level=lv)) + 1 for lv in hoso.LEVELS} if tl else {}
 
-    def do_hoso(self):
+    def do_hoso(self, level="vua"):
         """Tạo hồ sơ theo thời gian cho bản sao đang mở: số liệu trên máy + NotebookLM viết diễn biến từng giai đoạn."""
         nb = self.prof.get("notebook_id")
         if not nb:
@@ -332,8 +332,8 @@ class App:
             raise RuntimeError("Dữ liệu cũ chưa có mốc thời gian: làm lại bước 1 (Xử lý tin nhắn) rồi Cập nhật bản sao")
         pid, name = self.pid, self.name
         partner = None if pid == "self" else persona.first_name(self.s.get("owner"))
-        ps = hoso.periods(tl)
-        qs = hoso.questions(name, partner, ps)
+        ps = hoso.periods(tl, level=level)
+        qs = hoso.questions(name, partner, ps, level)
         restore = self.prompt()
 
         def fn(log):
@@ -506,7 +506,7 @@ def make_handler(app, port):
                 elif route == "/api/select":
                     app.select(body["pid"])
                 elif route == "/api/hoso":
-                    app.do_hoso()
+                    app.do_hoso(body.get("level") or "vua")
                 elif route == "/api/hoso_save":
                     app.save_hoso(body.get("text", ""))
                 elif route == "/api/avatar":
