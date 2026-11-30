@@ -1,6 +1,10 @@
 # MessClone
 
-Tạo một **bản sao AI nhắn tin giống hệt bạn** từ tin nhắn Messenger cũ. Có giao diện chat như Messenger, chạy trên máy bạn, không cần API key, không tốn tiền.
+Tạo một **bản sao AI nhắn tin giống bạn** từ tin nhắn Messenger cũ, hoặc clone bạn bè từ chat riêng giữa hai người. Giao diện chat như Messenger, chạy trên máy bạn. Không cần API key, không cần GPU, không fine-tune, không tốn tiền.
+
+**Video hướng dẫn:** [youtu.be/y0Xpv17r3Ts](https://youtu.be/y0Xpv17r3Ts)
+
+[![Video hướng dẫn MessClone](https://img.youtube.com/vi/y0Xpv17r3Ts/maxresdefault.jpg)](https://youtu.be/y0Xpv17r3Ts)
 
 Cách hoạt động: tin nhắn của bạn được ẩn danh trên máy → up lên một notebook [NotebookLM](https://notebooklm.google.com) riêng trong tài khoản Google của bạn → mỗi lần chat, MessClone tìm vài lần bạn từng rep trong tình huống giống vậy, gửi kèm đoạn chat cho NotebookLM để nó trả lời đúng giọng bạn.
 
@@ -32,8 +36,12 @@ Kéo **tất cả** file `.zip` của A và B vào bước 1 trong app. MessClon
 
 ### Windows (dễ nhất, không cần cài gì)
 
-1. Vào mục [**Releases**](../../releases/latest), tải `MessClone-windows.zip` (~60MB), giải nén.
+1. Vào mục [**Releases**](../../releases/latest), tải `MessClone-windows.zip` (~100MB), giải nén.
 2. Bấm đúp `MessClone.exe`. Trình duyệt tự mở `http://127.0.0.1:8765`.
+
+Tải bằng trình duyệt mà đứng ở khoảng 80-90MB: do đường mạng tới máy chủ file của GitHub chập chờn. Bấm tạm dừng rồi tiếp tục trong danh sách tải xuống để nối tiếp, hoặc đổi mạng (phát 4G từ điện thoại).
+
+**Lên bản mới:** exe không tự cập nhật. Tải zip mới, giải nén, rồi chép thư mục `data/` từ bản cũ sang cạnh `MessClone.exe` mới là giữ nguyên bản sao, đoạn chat, cài đặt, khỏi xử lý lại.
 
 Lần đầu Windows có thể hiện **"Windows protected your PC"** vì exe chưa có chữ ký số → bấm *More info → Run anyway*. Vài phần mềm diệt virus báo nhầm với exe đóng gói bằng PyInstaller; không yên tâm thì dùng cách chạy từ mã nguồn bên dưới (code mở, đọc được hết).
 
@@ -58,6 +66,10 @@ Làm lần lượt 3 bước ở tab **Thiết lập**:
 
 Xong qua tab **Chat**. Ô **Về bạn** để ghi thêm thông tin (học ở đâu, dạo này làm gì…) cho bản sao bớt bịa; sửa lúc nào cũng được.
 
+Sau bước 1, app tính thêm "vector nghĩa" cho tin nhắn (chat lớn ~75 nghìn cặp mất khoảng 10-20 phút). Phần này chạy ngầm: trong lúc đó vẫn chat được, chỉ là bản sao tạm tìm ví dụ theo chữ; xong thì tự dùng. Đừng tắt app giữa chừng kẻo phải tính lại.
+
+Mỗi bản sao giữ đoạn chat riêng, tự lưu sau mỗi tin: chuyển qua lại giữa các bản sao, tạo bản sao mới hay tắt app mở lại đều không mất. Nút *Chat mới* xoá đoạn chat của bản sao đang mở.
+
 ### Clone người khác
 
 Cột trái, mục **Clone thêm**, liệt kê những người từng nhắn riêng với bạn, kèm số lần họ trả lời bạn. Ai trả lời bạn từ 800 lần trở lên trong chat riêng thì bấm *Clone* được: app chỉ học từ chat riêng giữa bạn và người đó, tạo một notebook riêng, rồi bạn chat với "họ" (bạn đóng vai chính mình). Mỗi bản sao hiện như một đoạn chat ở cột trái, bấm vào để chat.
@@ -77,6 +89,8 @@ Có tin nhắn mới: tải lại từ Facebook, làm lại bước 1 và 3.
 
 | Lỗi | Cách sửa |
 |---|---|
+| Tải `MessClone-windows.zip` đứng ở ~80-90MB | Mạng tới GitHub chập chờn: tạm dừng rồi tiếp tục tải, hoặc đổi mạng |
+| Bấm `MessClone.exe` cửa sổ đen hiện lỗi | Chụp màn hình lỗi gửi vào mục [Issues](../../issues) |
 | "File tải về đang ở dạng HTML" | Tải lại từ Facebook, chọn định dạng **JSON** |
 | "Chỉ được N cặp hỏi-đáp, quá ít" | Tải thêm khoảng thời gian dài hơn |
 | Cửa sổ đăng nhập báo "trình duyệt không an toàn" | Cài Google Chrome rồi thử lại (không có Chrome thì app dùng Edge) |
@@ -112,7 +126,10 @@ launcher.py, messclone.spec   đóng gói exe
 messclone/
   fbexport.py           đọc zip/thư mục Facebook, ẩn danh, cắt cặp "người ta nói -> bạn rep"
   persona.py            tự rút ra giọng nhắn tin từ thống kê
-  retrieval.py          tìm ví dụ giống tình huống hiện tại (BM25, chạy offline)
+  retrieval.py          tìm ví dụ giống tình huống hiện tại (BM25 + theo nghĩa, chạy offline)
+  semantic.py           model hiểu nghĩa chạy trên máy (ONNX), chỉ mục nghĩa, kho kỷ niệm
+  pacing.py             nhịp nhắn: số tin mỗi lượt, tỉ lệ cười, bớt lặp từ mở đầu
+  hoso.py               hồ sơ theo thời gian + kiểm chứng câu trích với tin gốc
   sources.py            dựng file nguồn cho NotebookLM
   nlm.py                gọi NotebookLM qua notebooklm-py
   server.py             server web cục bộ
