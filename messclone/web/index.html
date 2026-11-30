@@ -309,6 +309,8 @@ dialog input[type=checkbox]{width:18px;height:18px;margin-top:2px;flex:none;acce
           <div class="seg in-menu" role="group" aria-label="Cách bản sao trả lời"><button data-mode="sim">Giống thật</button><button data-mode="fast">Nhanh</button></div>
           <label><input type="checkbox" id="optNudge"> Im lâu thì tự nhắn gợi chuyện</label>
           <label><input type="checkbox" id="optSeen"> Cho phép seen rồi không trả lời</label>
+          <div style="margin:2px 0 10px"><div style="font-size:13px;color:var(--ink-2);margin-bottom:4px">Bạn là ai với bản sao?</div>
+            <input type="text" id="whoIn" style="width:100%;min-width:0" placeholder="Để trống = bạn bè quen biết"></div>
           <p><b>Giống thật</b>: chờ bạn nhắn xong, trả lời theo thời gian thật của người đó (tối đa 3 phút), có đã xem, gõ rồi xoá, thu hồi tin.</p>
           <p><b>Nhanh</b>: bạn ngừng gõ 2 giây là trả lời ngay.</p>
           <div class="row" style="margin-top:4px"><button class="btn" id="avChange" type="button">Đổi ảnh đại diện</button><button class="btn link" id="avRemove" type="button">Xoá ảnh</button></div>
@@ -408,7 +410,7 @@ dialog input[type=checkbox]{width:18px;height:18px;margin-top:2px;flex:none;acce
         <div class="extra" id="s6">
           <h3 id="hosoTitle">Hồ sơ theo thời gian</h3>
           <p id="hosoDesc">Tổng hợp diễn biến qua từng giai đoạn để bản sao biết chuyện nào đã xảy ra lúc nào.</p>
-          <div class="row"><button class="btn primary" id="doHoso" type="button">Tạo hồ sơ</button><span id="hosoCost" style="color:var(--ink-2);font-size:13.5px"></span></div>
+          <div class="row"><button class="btn primary" id="doHoso" type="button">Tạo hồ sơ</button><button class="btn link" id="redoHoso" type="button" style="display:none">Tạo lại từ đầu</button><span id="hosoCost" style="color:var(--ink-2);font-size:13.5px"></span></div>
           <div class="prog" id="prog6"><div class="top"><span id="prog6t">Đang viết hồ sơ</span><span id="prog6p"></span></div>
             <div class="bar" id="bar6"><i></i></div><details><summary>Chi tiết</summary><div class="log" id="log6"></div></details></div>
           <span class="err" id="err6"></span>
@@ -600,11 +602,14 @@ $("#factsToAbout").onclick = () => {
   $("#about").dataset.touched = 1; $("#about").focus();
   $("#s4info").textContent = "Đã chèn, nhớ bấm Lưu";
 };
-$("#doHoso").onclick = () => {
-  if(S.hoso && !confirm("Tạo lại sẽ thay hồ sơ hiện tại (kể cả chỗ bạn đã sửa). Tiếp tục?")) return;
-  if(!confirm(`Tạo hồ sơ sẽ hỏi NotebookLM khoảng ${S.hoso_q} câu (tính vào ~50 lượt mỗi ngày). Tiếp tục?`)) return;
-  $("#hoso").dataset.touched = ""; $("#facts").dataset.touched = ""; run("/api/hoso", {}, "#err6");
-};
+function startHoso(restart){
+  const cost = restart ? S.hoso_full : S.hoso_q;
+  if(restart && S.hoso && !confirm("Tạo lại từ đầu sẽ thay toàn bộ hồ sơ hiện tại (kể cả chỗ bạn đã sửa). Tiếp tục?")) return;
+  if(!confirm(`Sẽ hỏi NotebookLM khoảng ${cost} câu (hôm nay còn khoảng ${Math.max(0, 50 - (S.used_today || 0))}/50 lượt). Tiếp tục?`)) return;
+  $("#hoso").dataset.touched = ""; $("#facts").dataset.touched = ""; run("/api/hoso", {restart}, "#err6");
+}
+$("#redoHoso").onclick = () => startHoso(true);
+$("#doHoso").onclick = () => startHoso(!(S.hoso && S.hoso_q > 0));
 $("#saveHoso").onclick = async () => {
   $("#s6info").textContent = "";
   try{ await api("/api/hoso_save", {text: $("#hoso").value}); $("#hoso").dataset.touched = ""; $("#s6info").textContent = "Đã lưu"; poll(); }
@@ -748,6 +753,14 @@ $("#delClone").onclick = async () => {
   show(S.profiles.some(x => x.ready) && S.notebook_id ? "chat" : "setup");
 };
 
+/* ---------- "bạn là ai với bản sao" (lưu riêng từng bản sao, trên trình duyệt) ---------- */
+const whoKey = () => "mc_who_" + (S ? S.active : "");
+function whoFor(){ try{ return localStorage.getItem(whoKey()) || ""; }catch(e){ return ""; } }
+$("#whoIn").addEventListener("change", e => {
+  try{ localStorage.setItem(whoKey(), e.target.value.trim()); }catch(_){}
+  resetChat();  // đổi vai thì bắt đầu cuộc chat mới cho khỏi lẫn
+});
+
 /* ---------- vẽ lại theo trạng thái ---------- */
 function render(){
   const st = S.stats, t = S.task, busy = t.running;
@@ -803,12 +816,16 @@ function render(){
   $("#hosoDesc").textContent = selfOn
     ? "Bạn qua từng giai đoạn: học/làm gì, bận gì, chơi với nhóm nào. Bản sao dựa vào đây để biết chuyện nào đã xảy ra lúc nào."
     : `Hai người quen từ khi nào, giai đoạn nào thân, chuyện gì đã xảy ra, câu đùa riêng. Bản sao ${S.name} dựa vào đây để nhắc chuyện cũ cho đúng.`;
-  $("#doHoso").textContent = S.hoso ? "Tạo lại hồ sơ" : "Tạo hồ sơ";
-  const cost = S.hoso_q || 0, meta = S.hoso_meta || {};
+  const partial = S.hoso && S.hoso_q > 0;
+  $("#doHoso").textContent = !S.hoso ? "Tạo hồ sơ" : partial ? `Viết tiếp ${S.hoso_q} phần còn thiếu` : "Tạo lại từ đầu";
+  $("#redoHoso").style.display = partial ? "" : "none";
+  $("#redoHoso").disabled = busy;
+  const meta = S.hoso_meta || {}, cost = S.hoso && !S.hoso_q ? S.hoso_full : (S.hoso_q || 0);
+  const left = Math.max(0, 50 - (S.used_today || 0));
   $("#doHoso").disabled = busy || !S.notebook_id || !cost;
   $("#hosoCost").textContent = !S.notebook_id ? "Tạo bản sao trước đã"
     : !cost ? "Làm lại bước 1 rồi Cập nhật bản sao để có mốc thời gian"
-    : `Kể theo từng tháng, tự kiểm chứng; tốn khoảng ${cost} lượt chat`;
+    : `Tốn khoảng ${cost} lượt chat; hôm nay còn khoảng ${left}/50` + (cost > left ? ". Không đủ thì app viết được tới đâu lưu tới đó, mai viết tiếp" : "");
   const v = meta.verify || {};
   const kept = v["giữ: đã kiểm chứng"] || 0, dropped = Object.entries(v).filter(([k]) => k.startsWith("bỏ")).reduce((a, [, n]) => a + n, 0);
   $("#hosoVerify").style.display = S.hoso && meta.created ? "" : "none";
@@ -838,6 +855,11 @@ function render(){
   $("#avRemove").style.display = u ? "" : "none";
   $("#delClone").parentElement.style.display = self ? "none" : "";
   $("#msgs").classList.toggle("has-img", !!u);
+  if(document.activeElement !== $("#whoIn")){
+    $("#whoIn").value = whoFor();
+    $("#whoIn").placeholder = self ? "VD: người lạ mới quen, bạn cùng lớp tên Hùng... Để trống = bạn bè quen biết"
+                                   : `Để trống = ${S.owner ? S.owner.split(" ").pop() : "bạn"} (người ${S.name} vẫn chat cùng)`;
+  }
   $("#cname").textContent = full;
   $("#quota").textContent = S.used_today ? `${S.used_today}/50 lượt hôm nay` : "";
   if(document.activeElement !== $("#about") && !$("#about").dataset.touched) $("#about").value = S.about;
@@ -1000,7 +1022,7 @@ async function startTurn(kind, idleMin = 0){
   }
   let d;
   try{
-    d = await api("/api/chat", {history, new_chat: newChat, memo, kind, allow_seen: allowSeen, idle_min: idleMin});
+    d = await api("/api/chat", {history, new_chat: newChat, memo, kind, allow_seen: allowSeen, idle_min: idleMin, who: whoFor()});
     quota();
   }catch(e){
     clearTimeout(seenTimer); typing(false);
@@ -1038,7 +1060,8 @@ async function display(d, kind, my){
       const line = d.lines[i];
       typing(true);
       const between = i && mode === "sim" ? clamp(sampleQ(b.burst_gap_s, 3), 0.4, 12) * 1000 : 0;
-      await sleep(Math.max(typeMs(line), between));
+      // Nhanh: tin đầu hiện ngay; từ tin thứ 2 vẫn có một nhịp "đang nhập" ngắn theo độ dài tin
+      await sleep(mode === "fast" ? (i ? clamp(450 + line.length * 25, 600, 1400) : 150) : Math.max(typeMs(line), between));
       typing(false);
       const el = bubble("b me", line);
       if(mode === "sim" && !unsentUsed && line.length > 4 && Math.random() < Math.min(0.05, (b.unsent_rate || 0.002) * 15)){

@@ -163,8 +163,11 @@ class NLM:
                     try:
                         r = await c.chat.ask(nb_id, q, source_ids=ids)
                         out.append(re.sub(r"\s*\[\d+(?:[,\-–]\s*\d+)*\]", "", r.answer or "").strip())
-                    except ChatError as e:
-                        out.append(f"(Không viết được phần này: {e})")
+                    except Exception as e:  # hết lượt / bị từ chối: dừng luôn, phần còn lại để lần sau viết tiếp
+                        log(f"Dừng ở phần {i}: {e}")
+                        self.last_error = str(e)
+                        out += [None] * (len(questions) - len(out))
+                        break
             finally:
                 await self._drop_conv(c, nb_id)
                 await c.chat.configure(nb_id, goal=ChatGoal.CUSTOM, response_length=ChatResponseLength.SHORTER,
@@ -218,7 +221,7 @@ class NLM:
                             r"I can'?t|I'?m sorry|I am unable|nội dung (này )?(không phù hợp|nhạy cảm))", re.I)
 
     def reply(self, nb_id, name, history, examples, new_chat, memo="", kind="reply", behavior=None,
-              allow_seen=False, nudge_examples=(), idle_min=0, now=""):
+              allow_seen=False, nudge_examples=(), idle_min=0, now="", who=""):
         """history: [{"role": "user"|"me", "text": "..."}].
         kind="reply": rep tin cuối của người kia; kind="nudge": người kia im lâu, tự nhắn gợi chuyện.
         -> {"lines": [...], "react": emoji|None, "memo": str, "refused": bool}"""
@@ -239,6 +242,8 @@ class NLM:
                      f"kỷ niệm khi hợp, nhưng đúng là chuyện đã qua (hồi đó, năm ngoái...), đừng nói như đang xảy ra. "
                      f"Giọng gần đây của {name} quan trọng hơn giọng nhiều năm trước.]\n"
                      + (f"[Dạo này của {name} (theo hồ sơ): {now}]\n" if now else "")
+                     + (f"[Người đang nhắn với {name}: {who}. Trả lời đúng theo mối quan hệ này; người lạ hoặc mới quen thì "
+                        f"chưa biết nhau, không gọi tên/biệt danh, không nhắc chuyện riêng hai người.]\n" if who else "")
                      + head + "\n".join(ctx))
 
         if kind == "nudge":

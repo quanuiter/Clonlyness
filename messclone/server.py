@@ -152,7 +152,8 @@ class App:
                 "processed": os.path.exists(self.pp("pairs.jsonl")), "about": self.about_text(),
                 "used_today": self.s.get("usage", {}).get(today, 0), "task": self.task,
                 "persona": self.read("persona.md"), "min_pairs": MIN_PAIRS, "behavior": self.behavior(),
-                "hoso": self.read("hoso.md"), "hoso_q": self.hoso_cost(), "hoso_meta": self.hoso_meta()}
+                "hoso": self.read("hoso.md"), "hoso_q": self.hoso_cost(), "hoso_meta": self.hoso_meta(),
+                "hoso_full": len((self._hoso_plan(True) or {}).get("jobs", []))}
 
     def avatar_ver(self, pid):
         path = self.pp("avatar.jpg", pid=pid)
@@ -326,11 +327,32 @@ class App:
         except (OSError, ValueError):
             return {}
 
-    def hoso_cost(self):
-        tl = self._stats().get("timeline")
+    def _hoso_plan(self, restart=False):
+        """Hồ sơ cần viết những phần nào: phần đã viết tử tế (lần trước) thì giữ, chỉ hỏi phần thiếu."""
+        st_all = self._stats()
+        tl = st_all.get("timeline")
         if not tl:
-            return 0
-        return len(hoso.periods(tl)) + 1 + (1 if self.pid == "self" else 0)
+            return None
+        fn_ = persona.first_name
+        tl = dict(tl, _nicknames=[dict(n, setter=fn_(n["setter"]), target=fn_(n["target"])) for n in st_all.get("nicknames", [])])
+        partner = None if self.pid == "self" else fn_(self.s.get("owner"))
+        ps = hoso.periods(tl)
+        old = {"overview": None, "periods": {}} if restart else hoso.parse_existing(self.read("hoso.md"))
+        meta = {} if restart else self.hoso_meta()
+        qs = hoso.questions(self.name, partner, ps)  # [tổng quan, giai đoạn..., (thông tin cá nhân)]
+        jobs = []
+        if not old["overview"]:
+            jobs.append(("overview", None, qs[0]))
+        for i, p in enumerate(ps):
+            if hoso._key(p) not in old["periods"]:
+                jobs.append(("period", i, qs[1 + i]))
+        if partner is None and (not meta.get("facts") or hoso._BAD_RE.search(meta.get("facts", ""))):
+            jobs.append(("facts", None, qs[-1]))
+        return {"tl": tl, "partner": partner, "ps": ps, "old": old, "meta": meta, "jobs": jobs}
+
+    def hoso_cost(self):
+        plan = self._hoso_plan()
+        return len(plan["jobs"]) if plan else 0
 
     def hoso_meta(self):
         try:
@@ -338,46 +360,67 @@ class App:
         except (OSError, ValueError):
             return {}
 
-    def do_hoso(self):
-        """Hồ sơ theo thời gian cho bản sao đang mở (luôn mức chi tiết):
-        số liệu trên máy -> NotebookLM viết từng giai đoạn -> tự kiểm chứng câu trích/ngày trên máy -> tách file theo giai đoạn."""
+    def do_hoso(self, restart=False):
+        """Hồ sơ theo thời gian (luôn mức chi tiết): số liệu trên máy -> NotebookLM viết phần còn thiếu ->
+        tự kiểm chứng câu trích/ngày -> tách file theo giai đoạn. Hết lượt giữa chừng thì giữ phần đã viết, lần sau viết tiếp."""
         nb = self.prof.get("notebook_id")
         if not nb:
             raise RuntimeError("Tạo bản sao (bước 3) trước đã")
-        st_all = self._stats()
-        tl = st_all.get("timeline")
-        if not tl:
+        plan = self._hoso_plan(restart)
+        if not plan:
             raise RuntimeError("Dữ liệu cũ chưa có mốc thời gian: làm lại bước 1 (Xử lý tin nhắn) rồi Cập nhật bản sao")
-        fn_ = persona.first_name  # biệt danh: tên thật -> tên gọi cho dễ đọc
-        tl = dict(tl, _nicknames=[dict(n, setter=fn_(n["setter"]), target=fn_(n["target"])) for n in st_all.get("nicknames", [])])
+        if not plan["jobs"]:
+            raise RuntimeError("Hồ sơ đã đủ các phần. Muốn viết lại thì bấm Tạo lại từ đầu.")
         pid, name = self.pid, self.name
-        partner = None if pid == "self" else fn_(self.s.get("owner"))
-        ps = hoso.periods(tl)
-        qs = hoso.questions(name, partner, ps)
+        partner, ps, old, jobs = plan["partner"], plan["ps"], plan["old"], plan["jobs"]
         restore = self.prompt()
 
         def fn(log):
             log("Đang dựng lại tin nhắn có ngày để kiểm chứng...")
             lines = hoso.dated_lines(self.pp("pairs.jsonl", pid=pid))
             temp = []
-            if partner is None:  # clone chính mình: nhật ký từng giai đoạn, up tạm để viết
+            if partner is None:  # clone chính mình: nhật ký các giai đoạn cần viết, up tạm
+                kinds = {k for k, _, _ in jobs}
+                # tổng quan / thông tin cá nhân cần nhìn mọi giai đoạn; còn lại chỉ cần nhật ký giai đoạn đang viết
+                need = ps if kinds & {"overview", "facts"} else [ps[i] for kind, i, _ in jobs if kind == "period"]
                 log("Đang dựng nhật ký từng giai đoạn...")
-                temp = hoso.build_digests(lines, ps, self.pp("tmp_digest", pid=pid), name)
-            log(f"Chia thành {len(ps)} giai đoạn, hỏi NotebookLM {len(qs)} câu")
+                temp = hoso.build_digests(lines, need or ps[-1:], self.pp("tmp_digest", pid=pid), name)
+            log(f"{len(ps)} giai đoạn; cần viết {len(jobs)} phần")
+            self.nlm.last_error = ""
             try:
-                answers = self.nlm.ask_neutral(nb, qs, restore, log, temp_files=temp)
+                answers = self.nlm.ask_neutral(nb, [q for _, _, q in jobs], restore, log, temp_files=temp)
             finally:
                 import shutil
                 shutil.rmtree(self.pp("tmp_digest", pid=pid), ignore_errors=True)
+            asked = sum(a is not None for a in answers) + (1 if None in answers else 0)
             today = datetime.date.today().isoformat()
-            self.s["usage"] = {today: self.s.get("usage", {}).get(today, 0) + len(qs)}
+            self.s["usage"] = {today: self.s.get("usage", {}).get(today, 0) + asked}
             log("Đang kiểm chứng câu trích và ngày với tin gốc...")
-            doc, facts, now, stats = hoso.compose(name, partner, tl, ps, answers, hoso.Verifier(lines), lines)
-            meta = {"created": datetime.datetime.now().isoformat(timespec="seconds"), "verify": stats, "facts": facts, "now": now}
+            ver = hoso.Verifier(lines)
+            overview = old["overview"]
+            sections = [old["periods"].get(hoso._key(p)) for p in ps]
+            meta = dict(plan["meta"])
+            for (kind, i, _), a in zip(jobs, answers):
+                if a is None:
+                    continue
+                a = hoso._clean(a)
+                if kind == "overview":
+                    overview = ver.fix_answer(a)
+                elif kind == "period":
+                    sections[i] = ver.fix_answer(a, ps[i])
+                else:
+                    meta["facts"] = ver.fix_answer(a)
+            doc, now, missing = hoso.assemble(name, partner, plan["tl"], ps, overview, sections, lines)
+            prev = meta.get("verify", {}) if not restart else {}
+            stats = {k: prev.get(k, 0) + ver.stats.get(k, 0) for k in set(prev) | set(ver.stats)}
+            meta.update(created=datetime.datetime.now().isoformat(timespec="seconds"), verify=stats, now=now, missing=missing)
             with open(self.pp("hoso_meta.json", pid=pid), "w", encoding="utf-8") as f:
                 json.dump(meta, f, ensure_ascii=False, indent=1)
             self._save_hoso(pid, nb, doc, log)
-            log("Xong hồ sơ: " + ", ".join(f"{k} {v}" for k, v in stats.items()))
+            if missing:
+                raise RuntimeError(f"Hết lượt chat giữa chừng: đã lưu phần viết được, còn thiếu {missing} phần. "
+                                   "Mai bấm \"Viết tiếp\" để viết nốt (không tốn lại lượt cho phần đã có).")
+            log("Xong hồ sơ")
         self.start("hoso", fn)
 
     def _hoso_files(self, pid, text):
@@ -423,7 +466,7 @@ class App:
             self._retrievers[key] = Retriever(ps) if ps else None
         return self._retrievers[key]
 
-    def chat(self, history, new_chat, memo="", kind="reply", allow_seen=False, idle_min=0):
+    def chat(self, history, new_chat, memo="", kind="reply", allow_seen=False, idle_min=0, who=""):
         nb = self.prof.get("notebook_id")
         if not nb:
             raise RuntimeError("Bản sao này chưa up dữ liệu lên NotebookLM (bước 3)")
@@ -443,7 +486,7 @@ class App:
             examples, nudge_ex = (r.search(recent, k=8) if r else []), []
         out = self.nlm.reply(nb, self.name, history, examples, new_chat, memo, kind=kind, behavior=bh,
                              allow_seen=allow_seen, nudge_examples=nudge_ex, idle_min=idle_min,
-                             now=self.hoso_meta().get("now", ""))
+                             now=self.hoso_meta().get("now", ""), who=who[:200])
         if out.pop("refused") and kind == "reply":
             # Google chặn nội dung -> lảng đi bằng câu rep cụt quen thuộc của chính người đó, khỏi lộ giọng trợ lý
             import random
@@ -553,7 +596,7 @@ def make_handler(app, port):
                 elif route == "/api/select":
                     app.select(body["pid"])
                 elif route == "/api/hoso":
-                    app.do_hoso()
+                    app.do_hoso(bool(body.get("restart")))
                 elif route == "/api/hoso_save":
                     app.save_hoso(body.get("text", ""))
                 elif route == "/api/avatar":
@@ -568,7 +611,8 @@ def make_handler(app, port):
                     return self._send(200, app.chat(body["history"], bool(body.get("new_chat")), body.get("memo") or "",
                                                     kind="nudge" if body.get("kind") == "nudge" else "reply",
                                                     allow_seen=bool(body.get("allow_seen")),
-                                                    idle_min=int(body.get("idle_min") or 0)))
+                                                    idle_min=int(body.get("idle_min") or 0),
+                                                    who=str(body.get("who") or "")))
                 else:
                     return self._send(404, {"error": "not found"})
                 self._send(200, {"ok": True})

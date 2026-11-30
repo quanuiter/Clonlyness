@@ -360,39 +360,65 @@ def _clean(a):
     return "\n".join(keep).strip()
 
 
-def compose(name, partner, tl, ps, answers, verifier, lines):
-    """-> (markdown hồ sơ, gợi ý thông tin cá nhân | "", câu 'dạo này', thống kê kiểm chứng)."""
-    answers = [_clean(a) for a in answers]
-    facts = ""
-    if not partner and len(answers) == len(ps) + 2:
-        facts = verifier.fix_answer(answers.pop())
-    overview = verifier.fix_answer(answers[0]) if answers else ""
+MISSING = ("(Chưa viết được phần này vì hết lượt chat NotebookLM. Bấm \"Viết tiếp\" ở mục Hồ sơ để viết phần còn thiếu; "
+           "phần đã viết được giữ nguyên.)")
+_BAD_RE = re.compile(r"\(Không viết được phần này|\(Chưa viết được phần này")
+
+
+def _key(p):
+    return f"{p['from']}_{p['to']}"
+
+
+def parse_existing(doc):
+    """Đọc hồ sơ cũ: phần nào đã viết tử tế thì giữ (để lần sau chỉ viết tiếp phần thiếu)."""
+    out = {"overview": None, "periods": {}}
+    if not doc:
+        return out
+    m = re.search(r"## Tổng quan\s*\n(.*?)\n## Số liệu", doc, re.S)
+    if m and m.group(1).strip() and not _BAD_RE.search(m.group(1)):
+        out["overview"] = m.group(1).strip()
+    for part in re.split(r"\n(?=### )", doc.partition("## Diễn biến theo thời gian")[2]):
+        h = re.match(r"### (\d\d)/(\d{4}) tới (\d\d)/(\d{4})[^\n]*\n(.*)", part.strip(), re.S)
+        if h and h.group(5).strip() and not _BAD_RE.search(h.group(5)):
+            body = h.group(5).strip()
+            body = re.sub(r"^Chat nhiều nhất:.*\n?", "", body)  # dòng số liệu sẽ được tính lại
+            out["periods"][f"{h.group(2)}-{h.group(1)}_{h.group(4)}-{h.group(3)}"] = body.strip()
+    return out
+
+
+def assemble(name, partner, tl, ps, overview, sections, lines):
+    """Ghép hồ sơ từ các phần đã kiểm chứng. sections[i] = None nghĩa là chưa viết được (hết lượt).
+    -> (markdown, câu 'dạo này' (chỉ lấy khi giai đoạn MỚI NHẤT đã viết xong), số phần còn thiếu)."""
     title = f"Hồ sơ mối quan hệ giữa {name} và {partner}" if partner else f"Hồ sơ đời sống của {name} theo thời gian"
     out = [f"# {title}", "",
-           f"Tự động tạo ngày {time.strftime('%d/%m/%Y')}. Số liệu tính chính xác trên máy. Phần diễn biến do AI tóm tắt rồi được "
+           f"Cập nhật ngày {time.strftime('%d/%m/%Y')}. Số liệu tính chính xác trên máy. Phần diễn biến do AI tóm tắt rồi được "
            "kiểm chứng tự động: mỗi chuyện có câu trích nguyên văn đã dò thấy trong tin gốc, ngày đã đối chiếu; vẫn có thể diễn giải sai, "
            "khi mâu thuẫn thì tin nhắn gốc đúng hơn hồ sơ.", "",
-           "## Tổng quan", overview, "", "## Số liệu"] + _numbers(name, partner, tl) + ["", "## Diễn biến theo thời gian"]
-    now = ""
-    for p, a in zip(ps, answers[1:]):
-        a = verifier.fix_answer(a, p)
+           "## Tổng quan", overview or MISSING, "", "## Số liệu"] + _numbers(name, partner, tl) + ["", "## Diễn biến theo thời gian"]
+    missing = int(not overview)
+    for p, a in zip(ps, sections):
         kw = f" (hay nhắc: {', '.join(p['keywords'][:8])})" if p["keywords"] else ""
-        extra = "" if partner else ("\nChat nhiều nhất: " + "; ".join(top_chats(lines, p)) + "." if top_chats(lines, p) else "")
-        out += ["", f"### {_vn(p['from'])} tới {_vn(p['to'])}, {_num(p['turns'])} lượt nhắn{kw}{extra}", a]
-        m = re.search(r"Tóm tắt giai đoạn\**:?\**\s*\n?(.+?)(\n\s*\n|\n\s*[*#-]|\Z)", a, re.S)
+        tc = [] if partner else top_chats(lines, p)
+        extra = "\nChat nhiều nhất: " + "; ".join(tc) + "." if tc else ""
+        out += ["", f"### {_vn(p['from'])} tới {_vn(p['to'])}, {_num(p['turns'])} lượt nhắn{kw}{extra}", a or MISSING]
+        missing += a is None
+    now = ""
+    if ps and sections and sections[-1]:
+        m = re.search(r"Tóm tắt giai đoạn\**:?\**\s*\n?(.+?)(\n\s*\n|\n\s*[*#-]|\Z)", sections[-1], re.S)
         if m:
-            now = f"{_vn(p['from'])} tới {_vn(p['to'])}: " + " ".join(m.group(1).split())[:400]
-    return "\n".join(out).strip() + "\n", facts, now, dict(verifier.stats)
+            now = f"{_vn(ps[-1]['from'])} tới {_vn(ps[-1]['to'])}: " + " ".join(m.group(1).replace("*", "").split())[:400]
+    return "\n".join(out).strip() + "\n", now, missing
 
 
 def split_files(doc):
     """Hồ sơ -> nhiều file: tổng quan + số liệu, và mỗi giai đoạn một file có khoảng thời gian trong tên."""
     head, _, rest = doc.partition("## Diễn biến theo thời gian")
+    head = re.sub(r"\((Không|Chưa) viết được phần này[^)]*\)", "", head)  # tổng quan chưa viết được thì bỏ dòng báo
     files = [(f"{HOSO_PREFIX}_tong_quan.md", head.strip() + "\n")]
     title = (head.splitlines() or ["# Hồ sơ"])[0]
     for part in re.split(r"\n(?=### )", rest):
         m = re.match(r"### (\d\d)/(\d{4}) tới (\d\d)/(\d{4})", part.strip())
-        if not m:
+        if not m or _BAD_RE.search(part):  # phần chưa viết được thì không up lên notebook
             continue
         a, b = f"{m.group(2)}-{m.group(1)}", f"{m.group(4)}-{m.group(3)}"
         files.append((f"{HOSO_PREFIX}_{a}_{b}.md", f"{title} (giai đoạn {m.group(1)}/{m.group(2)} tới {m.group(3)}/{m.group(4)})\n\n"
