@@ -2,7 +2,7 @@
 import datetime, json, os, re, secrets, socket, subprocess, sys, threading, traceback, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import fbexport, hoso, persona, sources
+from . import fbexport, hoso, pacing, persona, sources
 from .nlm import NLM, login_cmd, persona_prompt
 from .retrieval import Retriever, load_pairs
 
@@ -478,15 +478,19 @@ class App:
             save_settings(self.s)
         recent = "\n".join(m["text"] for m in history[-6:])
         bh = self.behavior()
+        laugh = self._stats().get("pct_lines_with_laugh", 15)
+        last_user = next((m["text"] for m in reversed(history) if m["role"] == "user"), "")
+        n = pacing.target_lines(bh, last_user if kind == "reply" else "kể")  # số tin lượt này, theo phân bố thật + ngữ cảnh
         if kind == "nudge":
             nr = self.nudge_retriever()
             examples, nudge_ex = [], (nr.search(recent + "\n" + memo, k=6) if nr else [])
         else:
             r = self.retriever()
-            examples, nudge_ex = (r.search(recent, k=8) if r else []), []
+            examples, nudge_ex = (pacing.pick_examples(r.search(recent, k=14), n) if r else []), []
         out = self.nlm.reply(nb, self.name, history, examples, new_chat, memo, kind=kind, behavior=bh,
                              allow_seen=allow_seen, nudge_examples=nudge_ex, idle_min=idle_min,
-                             now=self.hoso_meta().get("now", ""), who=who[:200])
+                             now=self.hoso_meta().get("now", ""), who=who[:200], target_lines=n, laugh_pct=laugh)
+        out["lines"] = pacing.tame(out.get("lines") or [], history, laugh)  # cười đúng tỉ lệ thật, bớt lặp từ mở đầu
         if out.pop("refused") and kind == "reply":
             # Google chặn nội dung -> lảng đi bằng câu rep cụt quen thuộc của chính người đó, khỏi lộ giọng trợ lý
             import random

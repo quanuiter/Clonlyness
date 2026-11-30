@@ -221,7 +221,7 @@ class NLM:
                             r"I can'?t|I'?m sorry|I am unable|nội dung (này )?(không phù hợp|nhạy cảm))", re.I)
 
     def reply(self, nb_id, name, history, examples, new_chat, memo="", kind="reply", behavior=None,
-              allow_seen=False, nudge_examples=(), idle_min=0, now="", who=""):
+              allow_seen=False, nudge_examples=(), idle_min=0, now="", who="", target_lines=None, laugh_pct=None):
         """history: [{"role": "user"|"me", "text": "..."}].
         kind="reply": rep tin cuối của người kia; kind="nudge": người kia im lâu, tự nhắn gợi chuyện.
         -> {"lines": [...], "react": emoji|None, "memo": str, "refused": bool}"""
@@ -259,9 +259,18 @@ class NLM:
         else:
             rate = round(100 * behavior.get("react_rate", 0.05))
             emo = " ".join(behavior.get("react_emoji") or ["😆", "❤", "👍"])
+            n = target_lines or 1
+            laugh = round(laugh_pct if laugh_pct is not None else 15)
             tail = (
                 f"\n\nViết tin nhắn tiếp theo của {name} cho đoạn chat trên cùng. "
-                'Chỉ trả JSON {"lines": [...], "react": null, "memo": "..."} (memo: giữ mọi chi tiết người kia đã kể). '
+                f"Lượt này {name} nhắn khoảng {n} tin" + (" (có thể chỉ 1 chữ)" if n == 1 else "")
+                + f"; nội dung cần thì được lệch 1-2 tin ({name} thật lúc rep 1 chữ, lúc kể một tràng, không lượt nào giống lượt nào). "
+                f"Cười (':))', 'kk', 'haha'...) chỉ ở khoảng {laugh}% số tin, tức phần lớn tin KHÔNG có cười; chuyện nghiêm túc, "
+                "buồn, hỏi thật thì không cười. Đổi nhịp theo không khí: vui thì nhắn nhanh, cụt; nghiêm túc thì câu dài hơn; "
+                "đừng lặp lại cách mở đầu hay câu cửa miệng vừa dùng ở mấy lượt trước. "
+                'Chỉ trả JSON {"lines": [...], "react": null, "reply_to": null, "memo": "..."} (memo: giữ mọi chi tiết người kia đã kể). '
+                '"reply_to": chỉ khi đang trả lời một tin CŨ hơn tin cuối của người kia (vd họ nhắn vài chuyện một lúc, hoặc quay lại '
+                'chuyện trước) thì chép nguyên văn tin đó; còn lại để null. Hiếm khi dùng. '
                 f'"react" là cảm xúc {name} thả vào tin cuối của người kia, hoặc null. {name} thật chỉ thả cảm xúc ở '
                 f"khoảng {rate}% lượt (hay dùng: {emo}). Mặc định null; chỉ thả khi thật sự hợp: người kia khoe, kể chuyện "
                 "buồn cười/buồn, cảm ơn, chốt kèo. Không thả cho có, không thả liên tục. "
@@ -313,10 +322,13 @@ class NLM:
                 lines = [str(l).strip() for l in d.get("lines") or [] if str(l).strip()]
                 react = d.get("react")
                 react = str(react).strip()[:4] if react and str(react).strip().lower() not in ("null", "none") else None
-                return {"lines": lines[:6], "react": react, "memo": str(d.get("memo") or memo)[:600], "refused": False}
+                rt = d.get("reply_to")
+                rt = str(rt).strip()[:200] if rt and str(rt).strip().lower() not in ("null", "none") else None
+                return {"lines": lines[:8], "react": react, "reply_to": rt, "memo": str(d.get("memo") or memo)[:600],
+                        "refused": False}
             except (ValueError, AttributeError):
                 pass
         if not text.strip() or self.REFUSAL_RE.search(text):  # bị bộ lọc của Google chặn / trả lời kiểu trợ lý
             return {"lines": [], "react": None, "memo": memo, "refused": True}
-        lines = [l.strip(" -*\"") for l in text.splitlines() if l.strip(" -*\"")][:6]
+        lines = [l.strip(" -*\"") for l in text.splitlines() if l.strip(" -*\"")][:8]
         return {"lines": lines, "react": None, "memo": memo, "refused": False}

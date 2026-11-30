@@ -111,6 +111,19 @@ button,select,summary,[role=button]{cursor:pointer;font:inherit;color:inherit}
 .b.likebig svg{width:44px;height:44px;display:block}
 .b.me.tail:has(+ .typing.tail)::before,.b.me.tail:has(+ .seen + .typing.tail)::before{display:none}
 .gap{height:8px;flex:none}
+.quote{font-size:12.5px;color:var(--ink-2);max-width:min(60%,480px);padding:6px 12px 12px;border-radius:14px;background:#262626;
+  margin-top:8px;margin-bottom:-8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.quote.user{align-self:flex-end}
+.quote.me{align-self:flex-start;margin-left:36px}
+.b .rbtn{position:absolute;top:50%;transform:translateY(-50%);width:28px;height:28px;border-radius:50%;border:0;
+  background:var(--raise);color:var(--ink-2);display:none;place-items:center;font-size:14px;cursor:pointer}
+.b.user .rbtn{left:-34px}
+.b.me .rbtn{right:-34px}
+.b:hover .rbtn,.b.show-r .rbtn{display:grid}
+.b.likebig .rbtn,.b.big .rbtn{top:auto;bottom:0;transform:none}
+#replyBar{display:flex;align-items:center;gap:8px;margin:0 12px;padding:8px 6px 4px 14px;border-top:1px solid #2F3031;
+  font-size:13px;color:var(--ink-2)}
+#replyBar span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sys{align-self:center;color:var(--ink-2);font-size:13px;margin:10px 0;text-align:center}
 .sys.e{color:var(--red)}
 .typing{align-self:flex-start;background:var(--bubble);border-radius:18px;padding:11px 13px;display:flex;gap:4px;margin:2px 0 0 36px;position:relative}
@@ -312,13 +325,14 @@ dialog input[type=checkbox]{width:18px;height:18px;margin-top:2px;flex:none;acce
           <div style="margin:2px 0 10px"><div style="font-size:13px;color:var(--ink-2);margin-bottom:4px">Bạn là ai với bản sao?</div>
             <input type="text" id="whoIn" style="width:100%;min-width:0" placeholder="Để trống = bạn bè quen biết"></div>
           <p><b>Giống thật</b>: chờ bạn nhắn xong, trả lời theo thời gian thật của người đó (tối đa 3 phút), có đã xem, gõ rồi xoá, thu hồi tin.</p>
-          <p><b>Nhanh</b>: bạn ngừng gõ 2 giây là trả lời ngay.</p>
+          <p><b>Nhanh</b>: trả lời ngay, không giả lập thời gian chờ.</p><p>Cả hai chế độ: gửi xong mà ô nhập trống thì bản sao chờ 3 giây; còn đang gõ dở mà ngừng thì chờ 5 đến 10 giây rồi mới trả lời.</p>
           <div class="row" style="margin-top:4px"><button class="btn" id="avChange" type="button">Đổi ảnh đại diện</button><button class="btn link" id="avRemove" type="button">Xoá ảnh</button></div>
           <div class="row" style="margin-top:2px"><button class="btn link danger" id="delClone" type="button">Xoá bản sao này</button></div>
           <p style="margin-top:8px">Đây là bản sao AI, không phải người thật, có thể bịa chuyện.</p>
         </div></details>
       </div>
       <div id="msgs" aria-live="polite"></div>
+      <div id="replyBar" style="display:none"><span id="replyText"></span><button class="x" id="replyX" type="button" aria-label="Huỷ trả lời"><svg class="i"><use href="#i-x"/></svg></button></div>
       <div class="composer">
         <div class="field"><textarea id="inp" placeholder="Aa" aria-label="Tin nhắn"></textarea></div>
         <button class="tool" id="send" aria-label="Gửi"><svg class="i f like"><use href="#i-like"/></svg><svg class="i snd f"><use href="#i-sendf"/></svg></button>
@@ -935,6 +949,11 @@ function bubble(cls, text){
     prev.classList.add("more"); prev.classList.remove("tail"); d.classList.add("cont");
   }
   if(side === "me"){ d.classList.add("tail"); d.dataset.i = curInitial(); }
+  if(side){
+    d.dataset.t = text;
+    const rb = document.createElement("button"); rb.className = "rbtn"; rb.type = "button"; rb.title = "Trả lời"; rb.textContent = "↩";
+    rb.setAttribute("aria-label", "Trả lời tin này"); d.appendChild(rb);
+  }
   place(d); return d;
 }
 function gap(){ const g = document.createElement("div"); g.className = "gap"; place(g); }
@@ -971,6 +990,12 @@ const typeMs = line => mode === "fast" ? 120 : clamp(500 + line.length * 120, 80
 function quota(){ S.used_today = (S.used_today || 0) + 1; $("#quota").textContent = `${S.used_today}/50 lượt hôm nay`; }
 
 /* người dùng gửi tin */
+let inflight = false, pendingUser = [], replyTo = null, chatId = 0;
+function quoteEl(side, who, text){  // khung trích tin cũ phía trên tin trả lời (như Messenger)
+  const q = document.createElement("div"); q.className = "quote " + side;
+  q.textContent = `↩ ${who}: ${text.length > 90 ? text.slice(0, 90) + "…" : text}`;
+  place(q);
+}
 function send(){
   const text = $("#inp").value.trim();
   if(!text) return;
@@ -979,19 +1004,28 @@ function send(){
   lastMsg[S.active] = {text: "Bạn: " + text.split("\n").pop(), t: Date.now()}; renderSide();
   userTyping(false); clearTimeout(userTypingTimer);
   clearTimeout(nudgeTimer); nudgedSinceUser = false;
-  if(history.length && history[history.length-1].role === "me") gap();
+  if(history.length && history[history.length-1].role === "me" && !inflight && !displaying) gap();
   document.querySelectorAll(".seen").forEach(e => e.remove());
   stamp();
+  let msg = text;
+  if(replyTo){
+    quoteEl("user", replyTo.who === "user" ? "Bạn" : S.name, replyTo.text);
+    msg = `[trả lời tin ${replyTo.who === "user" ? "của chính mình" : "của " + S.name}: "${replyTo.text.slice(0, 120)}"] ` + text;
+    setReply(null);
+  }
   text.split("\n").filter(Boolean).forEach(l => bubble("b user", l));
+  if(inflight || displaying){   // bản sao đang soạn/gõ dở: cứ để nó gửi xong câu đó, rồi mới đọc tin mới (không bỏ, không tốn thêm lượt)
+    pendingUser.push(msg); needReply = true; return;
+  }
   const last = history[history.length-1];
-  if(last && last.role === "user") last.text += "\n" + text; else history.push({role:"user", text});
-  if(displaying){ needReply = true; return; }   // bản sao đang gõ dở -> gõ xong mới đọc tiếp
+  if(last && last.role === "user") last.text += "\n" + msg; else history.push({role:"user", text: msg});
   scheduleReply();
 }
-// chờ người dùng nhắn xong cả cụm mới rep: Nhanh ~2s, Giả lập 3-4.5s; còn gõ tiếp thì chờ tiếp
-const waitMs = () => mode === "fast" ? 2000 : rand(3000, 4500);
+// chờ người dùng nhắn xong cả cụm mới rep: ô nhập trống thì 3 giây; còn chữ đang gõ dở mà ngừng thì 5-10 giây
+// (người ta thường đang nghĩ tiếp); gõ tiếp thì đếm lại từ đầu
+const waitMs = () => $("#inp").value.trim() ? rand(5000, 10000) : 3000;
 function scheduleReply(){
-  gen++;                                         // huỷ câu rep cũ chưa kịp hiện (người dùng vừa nhắn thêm)
+  gen++;                                         // chỉ huỷ phần CHƯA gửi đi (đang chờ / đang "đọc"), không huỷ câu đang soạn
   clearTimeout(debounce);
   debounce = setTimeout(() => startTurn("reply"), waitMs());
 }
@@ -1016,28 +1050,40 @@ async function startTurn(kind, idleMin = 0){
   // thời gian rep thật của người này (giây), giả lập thì giới hạn 3 phút cho đỡ sốt ruột
   const L = mode === "fast" || kind === "nudge" ? 0 : clamp(sampleQ(b.reply_s, 8), 1.5, 180) * 1000;
   let seenTimer = null;
-  if(kind === "reply"){
-    if(mode === "fast") typing(true);
-    else seenTimer = setTimeout(() => { if(my === gen) markSeen(); }, Math.min(L * 0.5, rand(1000, 8000)));
-  }
+  if(kind === "reply" && mode !== "fast") seenTimer = setTimeout(() => { if(my === gen) markSeen(); }, Math.min(L * 0.5, rand(1000, 8000)));
+  // Giả lập: còn đang "đọc" thì chưa gửi câu hỏi đi; người dùng nhắn thêm lúc này thì gộp luôn (không tốn lượt nào)
+  const pre = mode === "sim" ? Math.max(0, L - 12000) : 0;
+  if(pre){ await sleep(pre); if(my !== gen){ clearTimeout(seenTimer); return; } }
+  if(kind === "reply" && mode === "fast") typing(true);
+  inflight = true;
+  const cid = chatId;
   let d;
   try{
     d = await api("/api/chat", {history, new_chat: newChat, memo, kind, allow_seen: allowSeen, idle_min: idleMin, who: whoFor()});
     quota();
   }catch(e){
-    clearTimeout(seenTimer); typing(false);
-    if(my === gen){ bubble("sys e", e.message); }
+    clearTimeout(seenTimer); typing(false); inflight = false;
+    bubble("sys e", e.message);
+    flushPending();
     return;
   }
-  if(my !== gen){ clearTimeout(seenTimer); return; }   // người dùng đã nhắn thêm -> lượt mới lo
+  inflight = false;
+  if(cid !== chatId){ typing(false); return; }   // đã bấm Chat mới / đổi bản sao trong lúc chờ: bỏ câu của cuộc chat cũ
   newChat = false; memo = d.memo || memo;
   if(mode === "sim" && kind === "reply"){
     const wait = t0 + L - (d.lines[0] ? typeMs(d.lines[0]) : 0) - Date.now();
-    if(wait > 0) await sleep(wait);
-    if(my !== gen) return;
+    if(wait > 0){ displaying = true; await sleep(wait); }
+    if(cid !== chatId){ displaying = false; return; }
     markSeen();
   }
   await display(d, kind, my);
+}
+
+function flushPending(){  // tin người dùng nhắn chen trong lúc bản sao đang soạn/gõ -> đưa vào lịch sử SAU câu của bản sao
+  if(!pendingUser.length) return false;
+  history.push({role:"user", text: pendingUser.join("\n")});
+  pendingUser = [];
+  return true;
 }
 
 async function display(d, kind, my){
@@ -1055,6 +1101,7 @@ async function display(d, kind, my){
       typing(true); await sleep(rand(1200, 3500)); typing(false); await sleep(rand(1500, 5000));
     }
     gap();
+    if(d.reply_to) quoteEl("me", "Bạn", d.reply_to);           // bản sao trả lời đúng một tin cũ
     const b = B();
     for(let i = 0; i < d.lines.length; i++){
       const line = d.lines[i];
@@ -1072,15 +1119,30 @@ async function display(d, kind, my){
         bubble("b me", line);
       }
     }
-    history.push({role:"me", text: d.lines.join("\n")});
+    history.push({role:"me", text: (d.reply_to ? `[trả lời tin của bạn: "${d.reply_to.slice(0, 120)}"] ` : "") + d.lines.join("\n")});
     lastMsg[S.active] = {text: d.lines[d.lines.length - 1], t: Date.now()}; renderSide();
     lastClone = Date.now();
   }finally{
     displaying = false; typing(false);
-    if(needReply){ needReply = false; scheduleReply(); }
+    if(flushPending() || needReply){ needReply = false; scheduleReply(); }
     else scheduleNudge();
   }
 }
+
+/* reply tin cũ: rê chuột (hoặc chạm) vào tin, bấm ↩ */
+function setReply(r){
+  replyTo = r;
+  $("#replyBar").style.display = r ? "" : "none";
+  if(r) $("#replyText").textContent = `Đang trả lời ${r.who === "user" ? "chính bạn" : S.name}: ${r.text.length > 80 ? r.text.slice(0, 80) + "…" : r.text}`;
+  if(r) $("#inp").focus();
+}
+$("#replyX").onclick = () => setReply(null);
+msgs.addEventListener("click", e => {
+  const btn = e.target.closest(".rbtn");
+  if(btn){ const bb = btn.closest(".b"); setReply({who: bb.classList.contains("user") ? "user" : "me", text: bb.dataset.t || bb.textContent}); return; }
+  const bb = e.target.closest(".b.user, .b.me");
+  if(bb){ msgs.querySelectorAll(".b.show-r").forEach(x => x !== bb && x.classList.remove("show-r")); bb.classList.toggle("show-r"); }
+});
 
 /* im lâu thì tự nhắn gợi chuyện (mỗi lần người dùng im chỉ nhắn 1 lần rồi đợi) */
 function scheduleNudge(){
@@ -1103,6 +1165,7 @@ $("#inp").addEventListener("keydown", e => { if(e.key === "Enter" && !e.shiftKey
 function autosize(){ const i = $("#inp"); i.style.height = "42px"; i.style.height = Math.min(140, i.scrollHeight) + "px"; }
 $("#inp").addEventListener("input", autosize);
 function resetChat(){
+  chatId++; pendingUser = []; if(typeof setReply === "function") setReply(null);
   gen++; clearTimeout(debounce); clearTimeout(nudgeTimer); debounce = null;
   history = []; newChat = true; memo = ""; needReply = false; nudgedSinceUser = false; nudgesTotal = 0;
   reactedLast = false; unsentUsed = false; lastStamp = 0;
