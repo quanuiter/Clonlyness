@@ -135,6 +135,7 @@ class App:
         profiles = [{"pid": k, "name": v.get("name"), "full": v.get("full"), "ready": bool(v.get("notebook_id")),
                      "self": k == "self"} for k, v in self.s["profiles"].items()]
         return {"stats": st, "owner": self.s.get("owner"), "account": self.s.get("account"),
+                "export_paths": self.s.get("export_paths") or [],
                 "profiles": profiles, "active": self.pid, "name": self.name,
                 "notebook_id": self.prof.get("notebook_id"), "uploaded_at": self.prof.get("uploaded_at"),
                 "processed": os.path.exists(self.pp("pairs.jsonl")), "about": self.about_text(),
@@ -339,6 +340,29 @@ def make_handler(app, port):
             self.end_headers()
             self.wfile.write(data)
 
+        def _upload_file(self, n):
+            """Kéo thả file vào trang: trình duyệt không cho biết đường dẫn thật -> nhận nội dung, lưu vào data/uploads."""
+            from urllib.parse import parse_qs, urlsplit
+            name = os.path.basename((parse_qs(urlsplit(self.path).query).get("name") or ["upload.zip"])[0])
+            if not name.lower().endswith(".zip"):
+                self.rfile.read(n)
+                return self._send(400, {"error": "Chỉ nhận file .zip"})
+            os.makedirs(P("uploads"), exist_ok=True)
+            dst = P("uploads", name)
+            with open(dst + ".part", "wb") as f:
+                left = n
+                while left > 0:
+                    chunk = self.rfile.read(min(1 << 20, left))
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    left -= len(chunk)
+            if left > 0:
+                os.remove(dst + ".part")
+                return self._send(400, {"error": "Tải lên bị ngắt giữa chừng"})
+            os.replace(dst + ".part", dst)
+            self._send(200, {"path": dst})
+
         def _host_ok(self):
             return self.headers.get("Host") in allowed_hosts  # chặn DNS rebinding
 
@@ -357,11 +381,15 @@ def make_handler(app, port):
             if not self._host_ok() or self.headers.get("X-MessClone") != TOKEN:
                 return self._send(403, {"error": "forbidden"})
             n = int(self.headers.get("Content-Length") or 0)
+            if self.path.startswith("/api/upload_file"):
+                return self._upload_file(n)
             try:
                 body = json.loads(self.rfile.read(n) or b"{}")
                 route = self.path
                 if route == "/api/pick":
                     return self._send(200, {"paths": pick_paths(body.get("kind"))})
+                if route == "/api/inspect":
+                    return self._send(200, fbexport.inspect(body.get("paths") or []))
                 if route == "/api/process":
                     app.do_process(body["paths"], body.get("me") or None)
                 elif route == "/api/login":

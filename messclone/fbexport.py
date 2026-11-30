@@ -93,6 +93,37 @@ def iter_message_files(paths):
         yield None, b"__HTML__"
 
 
+def inspect(paths):
+    """Kiểm tra nhanh (không đọc nội dung) trước khi xử lý: mỗi file/thư mục có bao nhiêu file tin nhắn."""
+    items, total, html = [], 0, False
+    for p in paths:
+        p = os.path.abspath(os.path.expanduser(p.strip().strip('"')))
+        it = {"path": p, "name": os.path.basename(p) or p, "is_dir": os.path.isdir(p),
+              "size": os.path.getsize(p) if os.path.isfile(p) else None, "msg_files": 0, "error": None}
+        try:
+            if not os.path.exists(p):
+                raise ExportError("Không tồn tại")
+            if os.path.isfile(p) and not p.lower().endswith(".zip"):
+                raise ExportError("Không phải file .zip")
+            for q in _expand([p]):
+                if os.path.isdir(q):
+                    for f in glob.iglob(os.path.join(q, "**", "message_*.*"), recursive=True):
+                        html |= f.endswith(".html")
+                        it["msg_files"] += bool(MSG_FILE_RE.search(f.replace("\\", "/")))
+                elif zipfile.is_zipfile(q):
+                    with zipfile.ZipFile(q) as z:
+                        for n in z.namelist():
+                            html |= n.endswith(".html") and "/message_" in n
+                            it["msg_files"] += bool(MSG_FILE_RE.search(n))
+                else:
+                    raise ExportError("File .zip bị hỏng hoặc chưa tải xong")
+        except (ExportError, OSError, zipfile.BadZipFile) as e:
+            it["error"] = str(e)
+        total += it["msg_files"]
+        items.append(it)
+    return {"items": items, "msg_files": total, "html_only": html and not total}
+
+
 def load_threads(paths, log=print):
     threads = defaultdict(lambda: {"participants": set(), "messages": [], "title": ""})
     n_files, html = 0, False
@@ -108,7 +139,7 @@ def load_threads(paths, log=print):
         t["participants"].update(fix(x["name"]) for x in d.get("participants", []))
         t["messages"].extend(d.get("messages", []))
         n_files += 1
-        if n_files % 200 == 0:
+        if n_files % 25 == 0:
             log(f"Đã đọc {n_files} file tin nhắn...")
     if not threads:
         if html:
