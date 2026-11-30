@@ -8,111 +8,137 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-/* MessClone: trông như một app nhắn tin thật. Danh sách đoạn chat bên trái, mỗi "người" là một bản sao.
-   Chỉ bong bóng chat được bo tròn (bo theo nhóm như Messenger); khung app phẳng, ngăn bằng đường kẻ mảnh. */
+/* MessClone: giao diện tối 3 cột nổi trên nền đen (thanh icon, danh sách đoạn chat, khung chat) như app nhắn tin bản máy tính. */
 :root{
-  --blue:#0866FF; --blue-press:#0756D8; --tint:#EBF3FF;
-  --ink:#080809; --ink-2:#65676B; --ink-3:#8A8D91;
-  --line:#E4E6EB; --hover:#F2F2F2; --bubble:#F0F0F0; --wash:#F7F8FA;
-  --green:#31A24C; --sun:#FFD43B; --red:#E41E3F; --red-tint:#FFEBEE; --green-tint:#E7F6EA; --sun-tint:#FFF6D6;
-  --side-w:340px;
+  --page:#141414; --panel:#1F1F1F; --raise:#2A2A2A; --sel:#263951; --field:#333334; --bubble:#303030;
+  --ink:#E4E6EB; --ink-2:#B0B3B8; --ink-3:#8A8D91; --line:#3A3B3C;
+  --blue:#0866FF; --blue-2:#2D88FF; --blue-press:#0756D8; --tint:rgba(45,136,255,.16);
+  --green:#31A24C; --sun:#F7D23E; --red:#F02849; --red-tint:rgba(240,40,73,.14);
+  --green-tint:rgba(49,162,76,.16); --sun-tint:rgba(247,210,62,.12);
+  --r:12px;
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{background:#fff;color:var(--ink);font:15px/1.4 "Be Vietnam Pro","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body{background:var(--page);color:var(--ink);font:15px/1.34 "Be Vietnam Pro","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;color-scheme:dark}
 svg.i{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+svg.f{fill:currentColor;stroke:none}
 button,select,summary,[role=button]{cursor:pointer;font:inherit;color:inherit}
-:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-.app{display:grid;grid-template-columns:var(--side-w) 1fr;height:100vh}
+:focus-visible{outline:2px solid var(--blue-2);outline-offset:2px}
+::-webkit-scrollbar{width:8px}::-webkit-scrollbar-thumb{background:#4E4F50;border-radius:4px}::-webkit-scrollbar-track{background:transparent}
+.app{display:grid;grid-template-columns:64px 380px 1fr;gap:8px;height:100vh;padding:8px}
+.box{background:var(--panel);border-radius:var(--r);min-height:0;overflow:hidden}
 
-/* ---------- cột trái ---------- */
-.side{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:#fff}
-.side-top{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 8px}
-.brand{font-size:24px;font-weight:700;letter-spacing:-.6px}
-.list{flex:1;overflow:auto;padding:4px 8px 8px}
-.sec{font-size:13px;font-weight:600;color:var(--ink-2);padding:14px 8px 6px}
-.sec small{font-weight:400;color:var(--ink-3)}
-.item{display:flex;align-items:center;gap:12px;width:100%;padding:8px;border:0;background:none;border-radius:10px;text-align:left}
-.item:hover{background:var(--hover)}
-.item.on{background:var(--tint)}
+/* ---------- thanh icon ---------- */
+.rail{display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 0}
+.rb{width:48px;height:48px;border:0;border-radius:10px;background:none;color:var(--ink-2);display:grid;place-items:center;position:relative}
+.rb:hover{background:var(--raise)}
+.rb.on{background:var(--raise);color:var(--ink)}
+.rb svg{width:24px;height:24px}
+.rail hr{width:32px;border:0;border-top:1px solid var(--line);margin:4px 0}
+.rail-foot{margin-top:auto;padding-bottom:6px}
+
+/* ---------- danh sách đoạn chat ---------- */
+.side{display:flex;flex-direction:column}
+.side-top{display:flex;align-items:center;justify-content:space-between;padding:16px 16px 10px}
+.brand{font-size:24px;font-weight:700;letter-spacing:-.4px;margin:0}
+.circle{width:36px;height:36px;border:0;border-radius:50%;background:var(--raise);color:var(--ink);display:grid;place-items:center}
+.circle:hover{background:#3A3B3C}
+.circle svg{width:18px;height:18px}
+.search{display:flex;align-items:center;gap:8px;margin:0 16px 8px;background:var(--field);border-radius:999px;padding:0 12px;height:38px;color:var(--ink-3)}
+.search svg{width:16px;height:16px}
+.search input{flex:1;border:0;background:none;color:var(--ink);font:inherit;font-size:15px;outline:none;min-width:0}
+.search input::placeholder{color:var(--ink-3)}
+.list{flex:1;overflow:auto;padding:0 8px 8px}
+.sec{font-size:13px;font-weight:600;color:var(--ink-2);padding:14px 10px 6px}
+.item{display:flex;align-items:center;gap:12px;width:100%;padding:8px 10px;border:0;background:none;border-radius:10px;text-align:left;color:var(--ink)}
+.item:hover{background:var(--raise)}
+.item.on{background:var(--sel)}
+.item:disabled{cursor:default}
 .item .meta{flex:1;min-width:0}
-.item .meta b{display:flex;align-items:center;gap:6px;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.item .meta small{display:block;color:var(--ink-2);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.item.dim{opacity:.55}
-.av{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:18px;color:#fff;flex:none;position:relative;background:var(--c,#5B6B82)}
-.av.sm{width:36px;height:36px;font-size:15px}
-.av.online::after{content:"";position:absolute;right:1px;bottom:1px;width:12px;height:12px;border-radius:50%;background:var(--green);border:2.5px solid #fff}
-.ai{font-size:10.5px;font-weight:700;letter-spacing:.2px;background:var(--sun);color:var(--ink);border-radius:4px;padding:1px 5px;line-height:1.35;flex:none}
-.pill{border:0;background:var(--tint);color:var(--blue);font-weight:600;font-size:13.5px;border-radius:999px;padding:6px 12px;flex:none}
-.pill:hover:not(:disabled){background:#DCEBFF}
-.pill:disabled{background:var(--hover);color:var(--ink-3);cursor:not-allowed}
-.side-empty{padding:8px 10px;color:var(--ink-2);font-size:14px}
-.side-foot{border-top:1px solid var(--line);padding:8px}
-.side-status{padding:8px 10px 2px;font-size:13px}
-.side-status .err{display:block}
+.item .meta b{display:flex;align-items:center;gap:6px;font-weight:500;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .meta small{display:block;color:var(--ink-2);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.item.dim{opacity:.5}
+.av{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:21px;color:#fff;flex:none;position:relative;background:var(--c,#5B6B82)}
+.av.sm{width:40px;height:40px;font-size:16px}
+.av.xs{width:36px;height:36px;font-size:14px}
+.av.online::after{content:"";position:absolute;right:1px;bottom:1px;width:14px;height:14px;border-radius:50%;background:var(--green);border:3px solid var(--panel)}
+.av.sm.online::after{width:12px;height:12px;border-width:2.5px;right:0;bottom:0}
+.ai{font-size:10px;font-weight:700;background:var(--sun);color:#1C1C1C;border-radius:4px;padding:1px 4px;line-height:1.35;flex:none}
+.pill{border:0;background:var(--raise);color:var(--blue-2);font-weight:600;font-size:13.5px;border-radius:999px;padding:6px 12px;flex:none}
+.pill:hover:not(:disabled){background:#3A3B3C}
+.pill:disabled{color:var(--ink-3);cursor:not-allowed}
+.side-empty{padding:10px;color:var(--ink-2);font-size:14px}
+.side-status{padding:0 16px}
+.side-status .prog.on{padding-bottom:12px}
 
 /* ---------- khung phải ---------- */
-.pane{display:flex;flex-direction:column;min-width:0;min-height:0}
+.pane{display:flex;flex-direction:column}
 .view{display:none;flex:1;flex-direction:column;min-height:0}
 .view.on{display:flex}
-.head{display:flex;align-items:center;gap:10px;padding:8px 16px;min-height:64px;border-bottom:1px solid var(--line);box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.head{display:flex;align-items:center;gap:10px;padding:10px 12px 10px 16px;min-height:64px;border-bottom:1px solid #2F3031}
 .head .who{min-width:0;flex:1}
-.head .who b{display:flex;align-items:center;gap:6px;font-size:16px;font-weight:600}
-.head .who small{display:block;color:var(--ink-2);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.head h2{margin:0;font-size:18px;font-weight:700;flex:1}
-.back{display:none;border:0;background:none;color:var(--blue);padding:6px;border-radius:50%}
-.tool{border:0;background:none;color:var(--blue);width:36px;height:36px;border-radius:50%;display:grid;place-items:center}
-.tool:hover{background:var(--hover)}
-.seg{display:flex;background:var(--hover);border-radius:8px;padding:2px}
-.seg button{border:0;background:none;font-size:13px;font-weight:600;color:var(--ink-2);padding:5px 10px;border-radius:6px}
-.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.head .who b{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600}
+.head .who small{display:block;color:var(--ink-2);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.head h2{margin:0;font-size:20px;font-weight:700;flex:1}
+.back{display:none;border:0;background:none;color:var(--blue-2);padding:6px;border-radius:50%}
+.tool{border:0;background:none;color:var(--blue-2);width:36px;height:36px;border-radius:50%;display:grid;place-items:center}
+.tool:hover{background:var(--raise)}
+.seg{display:flex;background:var(--field);border-radius:999px;padding:3px}
+.seg button{border:0;background:none;font-size:13px;font-weight:600;color:var(--ink-2);padding:5px 12px;border-radius:999px}
+.seg button.on{background:var(--blue);color:#fff}
 #quota{font-size:12.5px;color:var(--ink-3);white-space:nowrap}
 .optbox .seg.in-menu{display:none;margin-bottom:12px}
 .optbox .seg.in-menu button{flex:1}
 
 /* tin nhắn */
-#msgs{flex:1;overflow:auto;padding:16px max(16px,calc(50% - 380px)) 8px;display:flex;flex-direction:column}
+#msgs{flex:1;overflow:auto;padding:16px 16px 8px;display:flex;flex-direction:column}
 .intro{margin:auto 0 18px;text-align:center;padding-top:24px}
-.intro .av{width:72px;height:72px;font-size:28px;margin:0 auto 10px}
-.intro b{display:flex;justify-content:center;align-items:center;gap:6px;font-size:18px}
-.intro p{color:var(--ink-2);font-size:13.5px;margin:4px auto 0;max-width:340px}
-.time{align-self:center;font-size:12px;color:var(--ink-3);margin:14px 0 8px;font-weight:500}
-.b{max-width:min(70%,520px);padding:8px 12px;border-radius:18px;white-space:pre-wrap;word-wrap:break-word;position:relative;margin-top:2px;font-size:15px;line-height:1.35}
+.intro .av{width:64px;height:64px;font-size:26px;margin:0 auto 10px}
+.intro b{display:flex;justify-content:center;align-items:center;gap:6px;font-size:17px;font-weight:600}
+.intro p{color:var(--ink-2);font-size:13px;margin:4px auto 0;max-width:340px}
+.time{align-self:center;font-size:12px;color:var(--ink-2);margin:18px 0 10px}
+.b{max-width:min(65%,560px);padding:8px 12px;border-radius:18px;white-space:pre-wrap;word-wrap:break-word;position:relative;margin-top:2px;font-size:15px;line-height:1.34}
 .b.user{align-self:flex-end;background:var(--blue);color:#fff}
-.b.me{align-self:flex-start;background:var(--bubble);margin-left:36px}
-/* bo theo nhóm: tin liền nhau dính vào nhau ở phía người gửi */
+.b.me{align-self:flex-start;background:var(--bubble);color:var(--ink);margin-left:36px}
 .b.user.more{border-bottom-right-radius:4px}
 .b.user.cont{border-top-right-radius:4px}
 .b.me.more{border-bottom-left-radius:4px}
 .b.me.cont{border-top-left-radius:4px}
-/* avatar chỉ ở tin cuối của nhóm */
-.b.me.tail::before,.typing.tail::before{content:attr(data-i);position:absolute;left:-36px;bottom:0;width:28px;height:28px;border-radius:50%;background:var(--c,#5B6B82);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
-.b.me.tail:has(+ .typing.tail)::before,.b.me.tail:has(+ .seen + .typing.tail)::before{display:none}  /* đang gõ thì avatar chuyển xuống dấu đang gõ */
+.b.big{background:none!important;font-size:42px;line-height:1.1;padding:2px 0}  /* emoji đứng một mình: to, không bong bóng */
+.b.me.tail::before,.typing.tail::before{content:attr(data-i);position:absolute;left:-36px;bottom:0;width:28px;height:28px;border-radius:50%;background:var(--c,#5B6B82);color:#fff;font-size:12px;font-weight:600;display:grid;place-items:center}
+.b.me.big.tail::before{bottom:4px}
+.b.likebig{color:var(--blue-2);padding:0}
+.b.likebig svg{width:44px;height:44px;display:block}
+.b.me.tail:has(+ .typing.tail)::before,.b.me.tail:has(+ .seen + .typing.tail)::before{display:none}
 .gap{height:8px;flex:none}
 .sys{align-self:center;color:var(--ink-2);font-size:13px;margin:10px 0;text-align:center}
 .sys.e{color:var(--red)}
 .typing{align-self:flex-start;background:var(--bubble);border-radius:18px;padding:11px 13px;display:flex;gap:4px;margin:2px 0 0 36px;position:relative}
-.typing i{width:7px;height:7px;border-radius:50%;background:var(--ink-3);animation:blink 1.3s infinite}
+.typing i{width:7px;height:7px;border-radius:50%;background:var(--ink-2);animation:blink 1.3s infinite}
 .typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
 @keyframes blink{0%,60%,100%{opacity:.35;transform:none}30%{opacity:1;transform:translateY(-2px)}}
 .typing.user-typing{align-self:flex-end;background:var(--blue);margin-left:0}
 .typing.user-typing i{background:#fff}
-.seen{align-self:flex-end;width:14px;height:14px;border-radius:50%;background:var(--c,#5B6B82);color:#fff;font-size:8px;font-weight:700;display:grid;place-items:center;margin:3px 2px 0}
+.seen{align-self:flex-end;width:14px;height:14px;border-radius:50%;background:var(--c,#5B6B82);color:#fff;font-size:8px;font-weight:700;display:grid;place-items:center;margin:4px 2px 0}
 .seen::before{content:attr(data-i)}
 .b.has-react{margin-bottom:14px}
-.react{position:absolute;bottom:-14px;left:-6px;background:#fff;border-radius:999px;font-size:13px;line-height:1;padding:3px 4px;box-shadow:0 1px 3px rgba(0,0,0,.2)}
-.b.unsent{background:#fff!important;border:1px solid var(--line);color:var(--ink-3);font-style:italic}
+.react{position:absolute;bottom:-14px;left:-6px;background:var(--raise);border-radius:999px;font-size:13px;line-height:1;padding:3px 4px;box-shadow:0 1px 3px rgba(0,0,0,.5)}
+.b.unsent{background:none!important;border:1px solid var(--line);color:var(--ink-3);font-style:italic}
 .opts{position:relative}
 .opts summary{list-style:none}
 .opts summary::-webkit-details-marker{display:none}
-.optbox{position:absolute;right:0;top:calc(100% + 6px);z-index:5;width:300px;background:#fff;border-radius:10px;padding:14px;box-shadow:0 12px 28px rgba(0,0,0,.2),0 2px 4px rgba(0,0,0,.1)}
+.optbox{position:absolute;right:0;top:calc(100% + 6px);z-index:5;width:300px;background:#242526;border-radius:10px;padding:14px;box-shadow:0 12px 28px rgba(0,0,0,.6);color:var(--ink)}
 .optbox label{display:flex;gap:10px;align-items:center;margin-bottom:10px;font-size:14px}
+.optbox input[type=checkbox]{accent-color:var(--blue)}
 .optbox p{color:var(--ink-2);font-size:12.5px;line-height:1.45;margin:4px 0 0}
-.composer{display:flex;align-items:flex-end;gap:8px;padding:10px max(16px,calc(50% - 380px)) 14px}
-.composer textarea{flex:1;min-height:38px;height:38px;max-height:140px;border:0;border-radius:20px;padding:9px 14px;font:inherit;font-size:15px;resize:none;background:var(--hover);color:var(--ink);scrollbar-width:none}
-.composer textarea:focus-visible{outline:none;box-shadow:0 0 0 2px var(--tint)}
-.composer button{border:0;background:none;color:var(--blue);width:38px;height:38px;border-radius:50%;display:grid;place-items:center;flex:none}
-.composer button:hover{background:var(--hover)}
+.composer{display:flex;align-items:flex-end;gap:6px;padding:8px 12px 12px}
+.field{flex:1;display:flex;align-items:flex-end;background:var(--field);border-radius:20px;padding:0 6px 0 14px}
+.composer textarea{flex:1;min-height:36px;height:36px;max-height:140px;border:0;background:none;padding:8px 0;font:inherit;font-size:15px;resize:none;color:var(--ink);scrollbar-width:none;outline:none}
+.composer textarea::placeholder{color:var(--ink-2)}
+.composer .tool{width:36px;height:36px;flex:none}
+.composer .tool svg{width:22px;height:22px}
+#send .like{display:block}#send .snd{display:none}
+#send.typed .like{display:none}#send.typed .snd{display:block}
 
 /* ---------- thiết lập ---------- */
 .setup-body{flex:1;overflow:auto}
@@ -123,95 +149,96 @@ button,select,summary,[role=button]{cursor:pointer;font:inherit;color:inherit}
 .step::before{content:"";position:absolute;left:15px;top:34px;bottom:0;width:2px;background:var(--line)}
 .step:last-child::before{display:none}
 .step.done::before{background:var(--blue)}
-.step-head{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;padding:4px 0;text-align:left;margin-left:-44px}
-.mk{width:32px;height:32px;border-radius:50%;border:2px solid var(--line);background:#fff;display:grid;place-items:center;font-weight:700;font-size:14px;color:var(--ink-2);flex:none}
-.step.cur .mk{border-color:var(--blue);color:var(--blue)}
+.step-head{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;padding:4px 0;text-align:left;margin-left:-44px;color:var(--ink)}
+.mk{width:32px;height:32px;border-radius:50%;border:2px solid var(--line);background:var(--panel);display:grid;place-items:center;font-weight:700;font-size:14px;color:var(--ink-2);flex:none}
+.step.cur .mk{border-color:var(--blue-2);color:var(--blue-2)}
 .step.done .mk{background:var(--blue);border-color:var(--blue);color:#fff}
 .mk svg{width:16px;height:16px;stroke-width:3}
 .step-head .t b{display:block;font-size:16px;font-weight:600}
 .step-head .t small{display:block;color:var(--ink-2);font-size:13px}
 .panel{display:none;padding-top:10px}
 .panel.on{display:block}
-.panel > p{margin:0 0 12px;color:var(--ink-2);font-size:14.5px;line-height:1.5}
+.panel > p,#pickArea > p{margin:0 0 12px;color:var(--ink-2);font-size:14.5px;line-height:1.5}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;background:var(--hover);color:var(--ink);font-size:15px;font-weight:600;padding:8px 14px;border-radius:6px;min-height:36px}
-.btn:hover:not(:disabled){background:#E4E6EB}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;background:var(--raise);color:var(--ink);font-size:15px;font-weight:600;padding:8px 14px;border-radius:6px;min-height:36px}
+.btn:hover:not(:disabled){background:#3A3B3C}
 .btn.primary{background:var(--blue);color:#fff}
 .btn.primary:hover:not(:disabled){background:var(--blue-press)}
-.btn.link{background:none;color:var(--blue);padding:4px 0;min-height:0;font-size:14px}
+.btn.link{background:none;color:var(--blue-2);padding:4px 0;min-height:0;font-size:14px}
 .btn:disabled{opacity:.45;cursor:not-allowed}
-input[type=text],select,textarea{font:inherit;font-size:15px;color:var(--ink);background:#fff;border:1px solid #CED0D4;border-radius:6px;padding:7px 10px;min-height:36px}
+input[type=text],select,textarea{font:inherit;font-size:15px;color:var(--ink);background:var(--field);border:1px solid transparent;border-radius:6px;padding:7px 10px;min-height:36px}
 input[type=text]{flex:1;min-width:220px}
-.drop{border:1.5px dashed #BCC0C4;border-radius:8px;padding:18px;display:flex;align-items:center;gap:14px;background:var(--wash)}
-.drop.over{border-color:var(--blue);background:var(--tint)}
-.drop > svg{width:28px;height:28px;color:var(--blue)}
-.drop .dt{flex:1;min-width:0}
-.drop .dt b{display:block;font-size:15px}
+.drop{border:1.5px dashed #555;border-radius:8px;padding:18px;display:flex;align-items:center;gap:14px;background:#252525;flex-wrap:wrap}
+.drop.over{border-color:var(--blue-2);background:var(--tint)}
+.drop > svg{width:28px;height:28px;color:var(--blue-2)}
+.drop .dt{flex:1;min-width:160px}
+.drop .dt b{display:block;font-size:15px;font-weight:600}
 .drop .dt small{color:var(--ink-2);font-size:13.5px}
 .files{list-style:none;padding:0;margin:10px 0 0}
-.files li{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.files li{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #2F3031}
 .files li:last-child{border-bottom:0}
 .files li > svg{color:var(--ink-2)}
 .files .fn{flex:1;min-width:0}
 .files .fn b{display:block;font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .files .fn small{font-size:12.5px;color:var(--ink-2)}
-.files .fn small.bad{color:var(--red)}
-.files .fn small.good{color:var(--green)}
+.files .fn small.bad{color:#FF6B81}
+.files .fn small.good{color:#5BD07A}
 .x{border:0;background:none;color:var(--ink-2);width:32px;height:32px;border-radius:50%;display:grid;place-items:center}
-.x:hover{background:var(--hover)}
+.x:hover{background:var(--raise)}
 .x svg{width:16px;height:16px}
 .note{display:flex;gap:10px;align-items:flex-start;border-radius:8px;padding:10px 12px;font-size:14px;margin-top:10px;line-height:1.45}
 .note svg{width:18px;height:18px;margin-top:1px}
-.note.ok{background:var(--green-tint);color:#1E6B33}
-.note.bad{background:var(--red-tint);color:#B3132F}
-.note.warn{background:var(--sun-tint);color:#6B5000}
+.note.ok{background:var(--green-tint);color:#7EDC97}
+.note.bad{background:var(--red-tint);color:#FF8A9C}
+.note.warn{background:var(--sun-tint);color:#F2D36B}
 .help{margin-top:14px}
-.help summary{color:var(--blue);font-weight:600;font-size:14px;list-style:none}
+.help summary{color:var(--blue-2);font-weight:600;font-size:14px;list-style:none}
 .help summary::-webkit-details-marker{display:none}
 .help ol{margin:8px 0 0;padding-left:20px;color:var(--ink-2);font-size:14px;line-height:1.55}
 .prog{margin-top:12px;display:none}
 .prog.on{display:block}
-.prog .top{display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px;gap:12px}
-.prog .top span:first-child{font-weight:500}
+.prog .top{display:flex;justify-content:space-between;font-size:13.5px;margin-bottom:6px;gap:12px}
 .prog .top span:last-child{color:var(--ink-2);font-variant-numeric:tabular-nums}
-.bar{height:6px;border-radius:3px;background:var(--hover);overflow:hidden}
+.bar{height:6px;border-radius:3px;background:var(--raise);overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .4s ease}
 .bar.indet i{width:30%;animation:indet 1.2s ease-in-out infinite}
 @keyframes indet{0%{transform:translateX(-110%)}100%{transform:translateX(340%)}}
-.log{background:var(--wash);border-radius:6px;padding:8px 10px;font-family:Consolas,ui-monospace,monospace;font-size:12px;max-height:140px;overflow:auto;white-space:pre-wrap;margin-top:6px;color:var(--ink-2)}
+.log{background:#181818;border-radius:6px;padding:8px 10px;font-family:Consolas,ui-monospace,monospace;font-size:12px;max-height:140px;overflow:auto;white-space:pre-wrap;margin-top:6px;color:var(--ink-2)}
 .prog details summary{font-size:13px;color:var(--ink-2);margin-top:6px}
-.err{color:var(--red);font-size:14px;font-weight:500}
+.err{color:#FF6B81;font-size:14px;font-weight:500}
 .err:empty{display:none}
 .facts{display:flex;gap:28px;margin:4px 0 2px}
 .facts div b{display:block;font-size:24px;font-weight:700;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
 .facts div small{color:var(--ink-2);font-size:13px}
 .who-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;font-size:15px}
-.acct{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:14px;color:#1E6B33}
+.acct{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:14px;color:#7EDC97}
 .acct svg{width:18px;height:18px}
-.extra{border-top:1px solid var(--line);margin-top:8px;padding-top:20px}
+.extra{border-top:1px solid #2F3031;margin-top:8px;padding-top:20px}
 .extra h3{margin:0 0 4px;font-size:16px}
 .extra > p{margin:0 0 10px;color:var(--ink-2);font-size:14px}
 .extra textarea{width:100%;min-height:140px;resize:vertical;font-size:14px}
-details.more summary{color:var(--blue);font-weight:600;font-size:14px;margin-top:12px}
-pre.persona{white-space:pre-wrap;background:var(--wash);padding:12px;border-radius:6px;font-size:13px;max-height:320px;overflow:auto;font-family:inherit}
-dialog{border:0;border-radius:10px;max-width:500px;padding:20px 22px;box-shadow:0 12px 28px rgba(0,0,0,.25)}
-dialog::backdrop{background:rgba(255,255,255,.75)}
+details.more summary{color:var(--blue-2);font-weight:600;font-size:14px;margin-top:12px}
+pre.persona{white-space:pre-wrap;background:#181818;padding:12px;border-radius:6px;font-size:13px;max-height:320px;overflow:auto;font-family:inherit;color:var(--ink-2)}
+dialog{border:0;border-radius:10px;max-width:500px;padding:20px 22px;background:#242526;color:var(--ink);box-shadow:0 12px 28px rgba(0,0,0,.6)}
+dialog::backdrop{background:rgba(0,0,0,.7)}
 dialog h3{margin:0 0 8px;font-size:19px}
 dialog p,dialog li{color:var(--ink-2);font-size:14.5px;line-height:1.5}
 dialog label{display:flex;gap:10px;align-items:flex-start;margin:14px 0;font-size:14.5px}
 dialog input[type=checkbox]{width:18px;height:18px;margin-top:2px;flex:none;accent-color:var(--blue)}
 
-/* ---------- điện thoại: 1 màn hình mỗi lúc ---------- */
+/* ---------- màn nhỏ ---------- */
+@media (max-width:1000px){ .app{grid-template-columns:64px 320px 1fr} }
 @media (max-width:760px){
-  .app{grid-template-columns:1fr}
-  .side{border-right:0}
+  .app{grid-template-columns:1fr;padding:0;gap:0}
+  .rail{display:none}
+  .box{border-radius:0}
   .app.pane-open .side{display:none}
   .app:not(.pane-open) .pane{display:none}
   .back{display:grid;place-items:center}
   #quota,.head > .seg{display:none}
   .optbox .seg.in-menu{display:flex}
   .optbox{width:min(300px,calc(100vw - 24px))}
-  .b{max-width:80%}
+  .b{max-width:78%}
   .head{padding:8px 10px}
 }
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -230,51 +257,60 @@ dialog input[type=checkbox]{width:18px;height:18px;margin-top:2px;flex:none;acce
   <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
   <symbol id="i-new" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.38 3.62a1 1 0 0 1 3 3L7.37 18.64a2 2 0 0 1-.86.5l-2.87.84a.5.5 0 0 1-.62-.62l.84-2.87a2 2 0 0 1 .5-.86z"/></symbol>
   <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+  <symbol id="i-msg" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm-1.2 8.5v7h2.4v-7Zm1.2-4.2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z"/></symbol>
+  <symbol id="i-like" viewBox="0 0 24 24"><path d="M2 10.5h4V21H2zM8 21h9.3c1 0 1.9-.7 2.1-1.7l1.5-6.6c.3-1.3-.7-2.6-2.1-2.6H14l.8-3.8c.2-1-.3-2-1.2-2.4l-.6-.3L8 9.4Z"/></symbol>
+  <symbol id="i-sendf" viewBox="0 0 24 24"><path d="M2.6 3.3c-.3-.9.6-1.7 1.5-1.3l17.4 8.7c.8.4.8 1.6 0 2L4.1 21.4c-.9.4-1.8-.4-1.5-1.3L5 12.9h7.4c.5 0 .9-.4.9-.9s-.4-.9-.9-.9H5Z"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
 </svg>
 
 <div class="app" id="app">
-  <aside class="side" aria-label="Đoạn chat">
-    <div class="side-top"><div class="brand">Đoạn chat</div>
-      <button class="tool" id="openSetup2" aria-label="Thiết lập"><svg class="i"><use href="#i-settings"/></svg></button></div>
+  <nav class="rail" aria-label="Điều hướng">
+    <button class="rb on" id="openChats" aria-label="Đoạn chat" title="Đoạn chat"><svg class="i"><use href="#i-msg"/></svg></button>
+    <button class="rb" id="openSetup" aria-label="Thiết lập" title="Thiết lập"><svg class="i"><use href="#i-settings"/></svg></button>
+    <div class="rail-foot"><div class="av xs" id="meAv" title="Bạn">?</div></div>
+  </nav>
+
+  <aside class="side box" aria-label="Đoạn chat">
+    <div class="side-top"><h1 class="brand">Đoạn chat</h1>
+      <button class="circle" id="openSetup2" aria-label="Thiết lập"><svg class="i"><use href="#i-settings"/></svg></button></div>
+    <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Tìm bản sao hoặc bạn bè" aria-label="Tìm"></label>
     <div class="list">
       <div id="chats"></div>
-      <div class="sec">Clone thêm <small>từ chat riêng</small></div>
+      <div class="sec" id="peopleSec">Clone thêm từ chat riêng</div>
       <div id="people"></div>
     </div>
     <div class="side-status"><div class="prog" id="prog5"><div class="top"><span id="prog5t">Đang tạo bản sao</span><span id="prog5p"></span></div>
       <div class="bar" id="bar5"><i></i></div><details><summary>Chi tiết</summary><div class="log" id="log5"></div></details></div>
       <span class="err" id="err5"></span></div>
-    <div class="side-foot">
-      <button class="item" id="openSetup"><span class="av sm" style="--c:#E4E6EB;color:var(--ink)"><svg class="i" style="width:18px;height:18px"><use href="#i-settings"/></svg></span>
-        <span class="meta"><b>Thiết lập</b><small id="setupSub">Nhập tin nhắn, đăng nhập, tạo bản sao</small></span></button>
-    </div>
   </aside>
 
-  <main class="pane">
+  <main class="pane box">
     <!-- chat -->
     <section id="chat" class="view" aria-label="Chat">
       <div class="head">
         <button class="back" data-back aria-label="Quay lại"><svg class="i"><use href="#i-back"/></svg></button>
         <div class="av sm online" id="av">?</div>
-        <div class="who"><b><span id="cname">Bản sao</span><span class="ai" title="Bản sao AI, không phải người thật">AI</span></b><small id="csub">Bản sao AI, không phải người thật</small></div>
+        <div class="who"><b><span id="cname">Bản sao</span><span class="ai" title="Bản sao AI, không phải người thật">AI</span></b><small id="csub">Đang hoạt động</small></div>
         <span id="quota"></span>
         <div class="seg" role="group" aria-label="Cách bản sao trả lời">
           <button data-mode="sim">Giống thật</button><button data-mode="fast">Nhanh</button>
         </div>
-        <details class="opts"><summary class="tool" aria-label="Tuỳ chọn"><svg class="i"><use href="#i-dots"/></svg></summary><div class="optbox">
+        <button class="tool" id="newChat" aria-label="Chat mới" title="Chat mới"><svg class="i"><use href="#i-new"/></svg></button>
+        <details class="opts"><summary class="tool" aria-label="Tuỳ chọn" title="Tuỳ chọn"><svg class="i f"><use href="#i-info"/></svg></summary><div class="optbox">
           <div class="seg in-menu" role="group" aria-label="Cách bản sao trả lời"><button data-mode="sim">Giống thật</button><button data-mode="fast">Nhanh</button></div>
           <label><input type="checkbox" id="optNudge"> Im lâu thì tự nhắn gợi chuyện</label>
           <label><input type="checkbox" id="optSeen"> Cho phép seen rồi không trả lời</label>
           <p><b>Giống thật</b>: chờ bạn nhắn xong, trả lời theo thời gian thật của người đó (tối đa 3 phút), có đã xem, gõ rồi xoá, thu hồi tin.</p>
           <p><b>Nhanh</b>: bạn ngừng gõ 2 giây là trả lời ngay.</p>
+          <p style="margin-top:8px">Đây là bản sao AI, không phải người thật, có thể bịa chuyện.</p>
         </div></details>
-        <button class="tool" id="newChat" aria-label="Chat mới"><svg class="i"><use href="#i-new"/></svg></button>
       </div>
       <div id="msgs" aria-live="polite"></div>
       <div class="composer">
-        <textarea id="inp" placeholder="Aa" aria-label="Tin nhắn"></textarea>
-        <button id="send" aria-label="Gửi"><svg class="i"><use href="#i-send"/></svg></button>
+        <div class="field"><textarea id="inp" placeholder="Aa" aria-label="Tin nhắn"></textarea></div>
+        <button class="tool" id="send" aria-label="Gửi"><svg class="i f like"><use href="#i-like"/></svg><svg class="i snd f"><use href="#i-sendf"/></svg></button>
       </div>
     </section>
 
@@ -414,12 +450,18 @@ function show(v){
   $("#chat").classList.toggle("on", v === "chat");
   $("#setup").classList.toggle("on", v === "setup");
   $("#app").classList.add("pane-open");
+  $("#openChats").classList.toggle("on", v === "chat");
+  $("#openSetup").classList.toggle("on", v === "setup");
   if(S) renderSide();
   if(v === "chat") $("#inp").focus();
 }
 document.querySelectorAll("[data-back]").forEach(b => b.onclick = () => $("#app").classList.remove("pane-open"));
 $("#openSetup").onclick = () => show("setup");
 $("#openSetup2").onclick = () => show("setup");
+$("#openChats").onclick = () => { if(S && S.profiles.some(p => p.ready)) show("chat"); };
+$("#q").addEventListener("input", () => renderSide());
+const lastMsg = {};  // dòng xem trước trong danh sách đoạn chat: tin cuối của từng bản sao trong phiên này
+function ago(t){ const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "vừa xong" : m < 60 ? m + " phút" : Math.round(m / 60) + " giờ"; }
 
 /* ---------- bước 1: chọn file ---------- */
 const fmtSize = b => b == null ? "thư mục" : b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : b > 1e6 ? Math.round(b / 1e6) + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB";
@@ -581,30 +623,32 @@ document.addEventListener("click", async e => {
 /* ---------- cột trái ---------- */
 function renderSide(){
   const st = S.stats, min = S.min_pairs, busy = S.task.running;
-  const chats = S.profiles.filter(p => p.ready || p.self && S.processed);
+  const q = $("#q").value.trim().toLowerCase(), hit = n => !q || String(n).toLowerCase().includes(q);
+  const chats = S.profiles.filter(p => (p.ready || p.self && S.processed) && hit(p.full || p.name));
   $("#chats").innerHTML = chats.length ? chats.map(p => {
     const nm = p.self ? (p.name || "Bạn") : (p.full || p.name);
-    const sub = p.self ? (p.ready ? "Bản sao của chính bạn" : "Chưa tạo xong, làm bước 3") : "Học từ chat riêng với bạn";
+    const lm = lastMsg[p.pid];
+    const sub = lm ? `${esc(lm.text)} · ${ago(lm.t)}` : !p.ready ? "Chưa tạo xong, mở Thiết lập" : p.self ? "Bản sao của chính bạn" : "Học từ chat riêng với bạn";
     const on = view === "chat" && p.pid === S.active ? " on" : "";
     return `<button class="item${on}" data-act="use" data-pid="${p.pid}" ${p.ready ? "" : "disabled"}>
       <span class="av online" style="--c:${colorFor(p.full || p.name)}">${esc(ini(nm))}</span>
-      <span class="meta"><b>${esc(nm)} <span class="ai">AI</span></b><small>${esc(sub)}</small></span></button>`;
-  }).join("") : `<div class="side-empty">Chưa có bản sao nào. Bấm Thiết lập ở dưới để bắt đầu.</div>`;
+      <span class="meta"><b>${esc(nm)} <span class="ai">AI</span></b><small>${sub}</small></span></button>`;
+  }).join("") : `<div class="side-empty">${q ? "Không có bản sao nào khớp." : "Chưa có bản sao nào. Mở Thiết lập để bắt đầu."}</div>`;
 
   const box = $("#people");
-  if(!st || !st.people){ box.innerHTML = `<div class="side-empty">Xử lý tin nhắn (bước 1) để thấy danh sách.</div>`; return; }
+  if(!st || !st.people){ box.innerHTML = `<div class="side-empty">Xử lý tin nhắn ở Thiết lập để thấy danh sách.</div>`; return; }
   const have = new Set(S.profiles.map(p => p.pid));
-  const list = st.people.filter(p => !have.has(p.pid));
+  const list = st.people.filter(p => !have.has(p.pid) && hit(p.name));
   box.innerHTML = list.map(p => {
     const ok = p.dm_pairs >= min;
     const btn = !S.account ? `<button class="pill" disabled title="Đăng nhập Google trước">Clone</button>`
       : ok ? `<button class="pill" data-act="clone" data-name="${esc(p.name)}" ${busy ? "disabled" : ""}>Clone</button>`
-      : `<button class="pill" disabled title="Cần ít nhất ${min} lượt trả lời trong chat riêng">Ít tin</button>`;
-    return `<div class="item${ok ? "" : " dim"}"><span class="av sm" style="--c:${colorFor(p.name)}">${esc(ini(p.name))}</span>
+      : `<button class="pill" disabled title="Cần ít nhất ${min} lần trả lời trong chat riêng">Ít tin</button>`;
+    return `<div class="item${ok ? "" : " dim"}"><span class="av" style="--c:${colorFor(p.name)}">${esc(ini(p.name))}</span>
       <span class="meta"><b>${esc(p.name)}</b><small>${p.dm_pairs.toLocaleString("vi-VN")} lần trả lời bạn</small></span>${btn}</div>`;
-  }).join("") || `<div class="side-empty">Không còn ai đủ tin nhắn.</div>`;
-  $("#setupSub").textContent = S.notebook_id || S.profiles.some(p => p.ready) ? "Cập nhật tin nhắn, tài khoản" : "Nhập tin nhắn, đăng nhập, tạo bản sao";
-  $("#openSetup").classList.toggle("on", view === "setup");
+  }).join("") || `<div class="side-empty">${q ? "Không ai khớp." : "Không còn ai đủ tin nhắn."}</div>`;
+  const own = S.owner || "";
+  $("#meAv").textContent = ini(own); $("#meAv").style.setProperty("--c", colorFor(own)); $("#meAv").title = own;
 }
 
 /* ---------- vẽ lại theo trạng thái ---------- */
@@ -664,7 +708,7 @@ function render(){
   const full = self ? (curP.name || S.name) : (curP.full || S.name);
   document.querySelectorAll(".pname").forEach(e => e.textContent = self ? "của bạn" : "của " + S.name);
   $("#s4 h3 .pname").textContent = self ? "bạn" : S.name;
-  $("#csub").textContent = self ? "Bản sao AI của bạn, không phải người thật" : `Bản sao AI của ${full}, không phải người thật`;
+  $("#csub").textContent = S.notebook_id ? "Bản sao AI · đang hoạt động" : "Chưa sẵn sàng";
   const c = colorFor(curP.full || curP.name || S.name);
   $("#av").textContent = ini(full); $("#av").style.setProperty("--c", c);
   $("#msgs").style.setProperty("--c", c);
@@ -719,7 +763,8 @@ function stamp(){  // mốc giờ ở đầu cuộc chat và sau khi im hơn 10 
   if(Date.now() - lastStamp < 10 * 60 * 1000) return;
   lastStamp = Date.now();
   const el = document.createElement("div"); el.className = "time";
-  el.textContent = new Date().toLocaleTimeString("vi-VN", {hour:"2-digit", minute:"2-digit"});
+  const t = new Date(), hm = t.toLocaleTimeString("vi-VN", {hour:"2-digit", minute:"2-digit"});
+  el.textContent = msgs.querySelector(".time") ? hm : `${t.getDate()} thg ${t.getMonth() + 1} ${t.getFullYear()}, ${hm}`;  // mốc đầu có ngày, sau đó chỉ giờ
   place(el);
 }
 function place(el){  // chỉ báo "đang gõ" của người dùng luôn nằm dưới cùng
@@ -734,6 +779,8 @@ function lastBubble(){
 }
 function bubble(cls, text){
   const d = document.createElement("div"); d.className = cls; d.textContent = text;
+  if(/^(\p{Extended_Pictographic}(\uFE0F|\u200D\p{Extended_Pictographic})*){1,3}$/u.test(text.trim())) d.classList.add("big");  // emoji một mình: to, không bong bóng
+  if(text.trim() === "👍"){ d.classList.add("likebig"); d.setAttribute("aria-label", "👍"); d.innerHTML = '<svg class="i f"><use href="#i-like"/></svg>'; }
   const side = /\buser\b/.test(cls) ? "user" : /\bme\b/.test(cls) ? "me" : null;
   const prev = lastBubble();
   if(side && prev && prev.classList.contains(side)){  // tin liền nhau cùng người -> dính thành nhóm
@@ -780,7 +827,8 @@ function send(){
   const text = $("#inp").value.trim();
   if(!text) return;
   if(!S || !S.notebook_id){ bubble("sys e", "Bản sao này chưa sẵn sàng. Mở Thiết lập để tạo."); return; }
-  $("#inp").value = ""; autosize();
+  $("#inp").value = ""; autosize(); $("#send").classList.remove("typed");
+  lastMsg[S.active] = {text: "Bạn: " + text.split("\n").pop(), t: Date.now()}; renderSide();
   userTyping(false); clearTimeout(userTypingTimer);
   clearTimeout(nudgeTimer); nudgedSinceUser = false;
   if(history.length && history[history.length-1].role === "me") gap();
@@ -876,6 +924,7 @@ async function display(d, kind, my){
       }
     }
     history.push({role:"me", text: d.lines.join("\n")});
+    lastMsg[S.active] = {text: d.lines[d.lines.length - 1], t: Date.now()}; renderSide();
     lastClone = Date.now();
   }finally{
     displaying = false; typing(false);
@@ -899,7 +948,8 @@ function scheduleNudge(){
   }, delay);
 }
 
-$("#send").onclick = send;
+$("#send").onclick = () => { if(!$("#inp").value.trim()) $("#inp").value = "👍"; send(); };  // ô trống thì gửi 👍
+$("#inp").addEventListener("input", () => $("#send").classList.toggle("typed", !!$("#inp").value.trim()));
 $("#inp").addEventListener("keydown", e => { if(e.key === "Enter" && !e.shiftKey){ e.preventDefault(); send(); } });
 function autosize(){ const i = $("#inp"); i.style.height = "42px"; i.style.height = Math.min(140, i.scrollHeight) + "px"; }
 $("#inp").addEventListener("input", autosize);
