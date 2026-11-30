@@ -1,0 +1,8 @@
+# dữ liệu cá nhân của người dùng: KHÔNG BAO GIỜ commit
+data/
+*.zip
+.venv/
+__pycache__/
+*.pyc
+build/
+dist/

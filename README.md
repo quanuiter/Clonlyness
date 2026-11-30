@@ -1,0 +1,102 @@
+# MessClone
+
+Tạo một **bản sao AI nhắn tin giống hệt bạn** từ tin nhắn Messenger cũ. Có giao diện chat như Messenger, chạy trên máy bạn, không cần API key, không tốn tiền.
+
+Cách hoạt động: tin nhắn của bạn được ẩn danh trên máy → up lên một notebook [NotebookLM](https://notebooklm.google.com) riêng trong tài khoản Google của bạn → mỗi lần chat, MessClone tìm vài lần bạn từng rep trong tình huống giống vậy, gửi kèm đoạn chat cho NotebookLM để nó trả lời đúng giọng bạn.
+
+> ⚠️ **Đọc trước khi dùng**
+> - MessClone dùng [notebooklm-py](https://github.com/teng-lin/notebooklm-py), một thư viện **không chính thức**, đăng nhập bằng cookie Google. Cách này trái điều khoản của Google; rủi ro bị chặn thấp nhưng **không phải bằng 0**. Nên dùng **tài khoản Google phụ**.
+> - Tài khoản NotebookLM miễn phí giới hạn khoảng **50 lượt chat/ngày** (mỗi câu bản sao rep = 1 lượt). Mỗi câu mất ~10–20 giây.
+> - Google đổi giao diện thì thư viện có thể hỏng tạm thời, chờ bản cập nhật.
+
+## 1. Tải tin nhắn từ Facebook
+
+1. Vào [Facebook → Tải thông tin của bạn xuống](https://accountscenter.facebook.com/info_and_permissions/dyi) → *Tải hoặc chuyển thông tin* → chọn tài khoản.
+2. Chọn **Một số loại thông tin** → chỉ tích **Tin nhắn** (Messages).
+3. *Tải xuống thiết bị* → **Khoảng thời gian: Toàn bộ thời gian**, **Định dạng: JSON** (bắt buộc, không chọn HTML), Chất lượng file phương tiện: Thấp.
+4. Chờ Facebook gửi thông báo (vài phút tới vài ngày), tải hết các file `.zip` về. **Không cần giải nén.**
+
+Tin nhắn Messenger đã mã hoá đầu cuối có thể không nằm trong file tải về. Nếu thiếu, vào Messenger → *Cài đặt → Quyền riêng tư & an toàn → Bộ nhớ tin nhắn đầu cuối* → bật bộ nhớ an toàn rồi tải lại (tuỳ phiên bản Facebook).
+
+## 2. Chạy
+
+### Windows (dễ nhất, không cần cài gì)
+
+1. Vào mục [**Releases**](../../releases/latest), tải `MessClone-windows.zip` (~60MB), giải nén.
+2. Bấm đúp `MessClone.exe`. Trình duyệt tự mở `http://127.0.0.1:8765`.
+
+Lần đầu Windows có thể hiện **"Windows protected your PC"** vì exe chưa có chữ ký số → bấm *More info → Run anyway*. Vài phần mềm diệt virus báo nhầm với exe đóng gói bằng PyInstaller; không yên tâm thì dùng cách chạy từ mã nguồn bên dưới (code mở, đọc được hết).
+
+Dữ liệu nằm trong thư mục `data/` cạnh file exe. Cửa sổ đen là server, đóng nó là tắt app.
+
+### Chạy từ mã nguồn (Windows / macOS / Linux)
+
+Cần [Python 3.10+](https://www.python.org/downloads/) (Windows: tích *Add python.exe to PATH* khi cài).
+
+- **Windows:** tải repo (*Code → Download ZIP*, giải nén), bấm đúp `run.bat`.
+- **macOS / Linux:** `./run.sh`
+
+Lần đầu mất vài phút để cài thư viện.
+
+## 3. Dùng
+
+Làm lần lượt 3 bước ở tab **Thiết lập**:
+
+1. **Nhập tin nhắn**: chọn các file `.zip` vừa tải (hoặc thư mục chứa chúng) → *Xử lý*. Kiểm tra dòng "Bạn là: …" đúng tên bạn, sai thì chọn lại rồi bấm *Xử lý* lần nữa.
+2. **Đăng nhập Google**: một cửa sổ Chrome mở ra, đăng nhập như bình thường, xong tự đóng.
+3. **Tạo bản sao**: up dữ liệu đã ẩn danh lên notebook "MessClone" trong tài khoản đó (vài phút).
+
+Xong qua tab **Chat**. Ô **Về bạn** để ghi thêm thông tin (học ở đâu, dạo này làm gì…) cho bản sao bớt bịa; sửa lúc nào cũng được.
+
+Có tin nhắn mới: tải lại từ Facebook, làm lại bước 1 và 3.
+
+## Quyền riêng tư
+
+- File Facebook được đọc và xử lý **hoàn toàn trên máy bạn**. Mọi dữ liệu nằm trong thư mục `data/` (đã có trong `.gitignore`).
+- Trước khi up: tên người khác được thay bằng `Người1`, `Người2`…; link, email, số điện thoại bị che. **Tên nhóm chat có đặt tên thì vẫn giữ.** Nội dung tin nhắn vẫn được gửi lên Google (NotebookLM) nên đừng dùng nếu chat có thông tin nhạy cảm của người khác.
+- Cookie đăng nhập lưu ở `~/.notebooklm/` trên máy bạn. **Ai có file đó là vào được tài khoản Google**: đừng chia sẻ. Thu hồi bằng cách đăng xuất mọi thiết bị trong tài khoản Google.
+- Server chỉ nghe `127.0.0.1`, máy khác trong mạng không truy cập được.
+
+## Lỗi hay gặp
+
+| Lỗi | Cách sửa |
+|---|---|
+| "File tải về đang ở dạng HTML" | Tải lại từ Facebook, chọn định dạng **JSON** |
+| "Chỉ được N cặp hỏi-đáp, quá ít" | Tải thêm khoảng thời gian dài hơn |
+| Cửa sổ đăng nhập báo "trình duyệt không an toàn" | Cài Google Chrome rồi thử lại (không có Chrome thì app dùng Edge) |
+| "Cookie hết hạn" | Bước 2 bấm *Đăng nhập* lại |
+| "Hết lượt chat hôm nay" | Hết ~50 lượt/ngày của NotebookLM free, mai dùng tiếp |
+| Lỗi `UnknownRPCMethodError` | Google đổi API: sửa phiên bản trong `requirements.txt` lên bản `notebooklm-py` mới nhất rồi chạy lại |
+
+## Bản sao nhớ chuyện thế nào
+
+Mỗi lượt gửi nguyên văn 15 tin gần nhất, cộng một **ghi nhớ** ngắn do chính model cập nhật dần (người kia tên gì, đã kể gì, hẹn gì). Nhờ vậy chat dài vẫn nhớ chuyện đầu. Cứ 10 lượt app xoá hội thoại trên notebook cho gọn; bấm *Chat mới* là xoá cả ghi nhớ.
+
+## Phát hành bản exe (cho người duy trì repo)
+
+Đẩy một tag dạng `v0.2.0` → GitHub Actions ([release.yml](.github/workflows/release.yml)) tự build `MessClone.exe` bằng PyInstaller ([messclone.spec](messclone.spec)) và đăng zip lên Releases.
+
+```bash
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+Build tay: `pip install -r requirements.txt pyinstaller` rồi `pyinstaller messclone.spec` → `dist/MessClone/`.
+
+## Cấu trúc
+
+```
+run.bat / run.sh        tạo .venv, cài thư viện, mở app
+launcher.py, messclone.spec   đóng gói exe
+messclone/
+  fbexport.py           đọc zip/thư mục Facebook, ẩn danh, cắt cặp "người ta nói -> bạn rep"
+  persona.py            tự rút ra giọng nhắn tin từ thống kê
+  retrieval.py          tìm ví dụ giống tình huống hiện tại (BM25, chạy offline)
+  sources.py            dựng file nguồn cho NotebookLM
+  nlm.py                gọi NotebookLM qua notebooklm-py
+  server.py             server web cục bộ
+  web/index.html        giao diện
+```
+
+## Giấy phép
+
+MIT. Dự án không liên quan tới Meta hay Google.

@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MessClone</title>
+<style>
+:root{
+  --bg:#f4f5f7; --panel:#fff; --text:#16181d; --muted:#6b7280; --line:#e5e7eb;
+  --accent:#0a7cff; --accent-2:#a033ff; --me:#e9ebef; --danger:#d93025; --ok:#188038;
+  --radius:18px;
+}
+@media (prefers-color-scheme: dark){
+  :root{--bg:#0f1115; --panel:#181b21; --text:#e8eaed; --muted:#9aa0a6; --line:#2a2e36; --me:#2a2e36; --danger:#f28b82; --ok:#81c995}
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;align-items:center;gap:16px;padding:12px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
+.logo{font-weight:800;font-size:18px;letter-spacing:-.3px}
+.logo span{background:linear-gradient(90deg,var(--accent),var(--accent-2));-webkit-background-clip:text;background-clip:text;color:transparent}
+nav{display:flex;gap:4px;margin-left:auto}
+nav button{border:0;background:none;color:var(--muted);font:inherit;font-weight:600;padding:8px 14px;border-radius:999px;cursor:pointer}
+nav button.on{background:var(--bg);color:var(--text)}
+main{max-width:860px;margin:0 auto;padding:20px 16px}
+.view{display:none}.view.on{display:block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:14px}
+.card h2{margin:0 0 4px;font-size:16px;display:flex;align-items:center;gap:10px}
+.num{width:26px;height:26px;border-radius:50%;display:inline-grid;place-items:center;font-size:13px;background:var(--bg);color:var(--muted);flex:none}
+.done .num{background:var(--ok);color:#fff}
+.card p{margin:6px 0;color:var(--muted)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+button.btn{border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;font-weight:600;padding:8px 14px;border-radius:10px;cursor:pointer}
+button.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.btn:disabled{opacity:.5;cursor:default}
+input[type=text],select,textarea{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+input[type=text]{flex:1;min-width:220px}
+textarea{width:100%;min-height:160px;resize:vertical;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.paths{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:var(--muted);word-break:break-all;margin-top:8px}
+.log{background:var(--bg);border-radius:10px;padding:10px 12px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;max-height:150px;overflow:auto;white-space:pre-wrap;margin-top:10px;display:none}
+.err{color:var(--danger);margin-top:8px;font-weight:600}
+.stat{display:inline-block;margin-right:14px;color:var(--text)}
+.stat b{font-size:17px}
+details summary{cursor:pointer;color:var(--muted);font-weight:600;margin-top:10px}
+pre.persona{white-space:pre-wrap;background:var(--bg);padding:12px;border-radius:10px;font-size:13px;max-height:320px;overflow:auto}
+.warn{font-size:13px;color:var(--muted);border-left:3px solid var(--accent-2);padding:4px 10px;margin-top:12px}
+
+/* chat */
+#chat{display:none;flex-direction:column;height:calc(100vh - 58px)}
+#chat.on{display:flex}
+.chat-head{display:flex;align-items:center;gap:12px;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
+.avatar{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;display:grid;place-items:center;font-weight:800}
+.chat-head .who b{display:block}
+.chat-head .who small{color:var(--muted)}
+.chat-head .right{margin-left:auto;display:flex;gap:8px;align-items:center;color:var(--muted);font-size:13px}
+#msgs{flex:1;overflow:auto;padding:18px max(16px,calc(50% - 400px));display:flex;flex-direction:column;gap:3px}
+.b{max-width:70%;padding:8px 13px;border-radius:var(--radius);word-wrap:break-word;white-space:pre-wrap;animation:pop .15s ease-out}
+.b.user{align-self:flex-end;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff}
+.b.me{align-self:flex-start;background:var(--me)}
+.gap{height:10px}
+.sys{align-self:center;color:var(--muted);font-size:12.5px;margin:10px 0;text-align:center}
+.sys.e{color:var(--danger)}
+.typing{align-self:flex-start;background:var(--me);border-radius:var(--radius);padding:12px 14px;display:flex;gap:4px}
+.typing i{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:blink 1.2s infinite}
+.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,60%,100%{opacity:.3}30%{opacity:1}}
+@keyframes pop{from{transform:scale(.96);opacity:0}to{transform:none;opacity:1}}
+.composer{display:flex;gap:8px;padding:12px max(16px,calc(50% - 400px));background:var(--panel);border-top:1px solid var(--line)}
+.composer textarea{min-height:42px;height:42px;max-height:140px;border-radius:21px;padding:10px 16px;font-family:inherit;font-size:15px;resize:none}
+.composer button{border:0;background:var(--accent);color:#fff;border-radius:50%;width:42px;height:42px;cursor:pointer;flex:none;font-size:18px}
+.composer button:disabled{opacity:.5}
+.empty{margin:auto;text-align:center;color:var(--muted)}
+@media (max-width:600px){.b{max-width:85%} header{padding:10px 16px} nav button{padding:8px 10px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Mess<span>Clone</span></div>
+  <nav>
+    <button data-v="setup" class="on">Thiết lập</button>
+    <button data-v="chat">Chat</button>
+  </nav>
+</header>
+
+<main id="setup" class="view on">
+  <div class="card" id="s1">
+    <h2><span class="num">1</span>Nhập tin nhắn Facebook</h2>
+    <p>Chọn các file <b>.zip</b> tải về từ Facebook (hoặc thư mục đã giải nén). Mọi thứ xử lý trên máy bạn, tên người khác được ẩn danh.</p>
+    <div class="row">
+      <button class="btn" id="pickZip">Chọn file .zip</button>
+      <button class="btn" id="pickDir">Chọn thư mục</button>
+      <input type="text" id="pathIn" placeholder="…hoặc dán đường dẫn vào đây">
+    </div>
+    <div class="paths" id="paths"></div>
+    <div class="row" id="meRow" style="display:none">
+      <span>Bạn là:</span><select id="meSel"></select>
+    </div>
+    <div class="row"><button class="btn primary" id="doProcess">Xử lý</button><span id="s1info"></span></div>
+    <div class="log" id="log1"></div><div class="err" id="err1"></div>
+  </div>
+
+  <div class="card" id="s2">
+    <h2><span class="num">2</span>Đăng nhập Google (NotebookLM)</h2>
+    <p>Mở một cửa sổ trình duyệt để bạn đăng nhập. Cookie chỉ lưu trên máy bạn, không gửi đi đâu ngoài Google.</p>
+    <div class="row"><button class="btn primary" id="doLogin">Đăng nhập</button><button class="btn" id="doLoginFresh" style="display:none">Đổi tài khoản</button><span id="s2info"></span></div>
+    <div class="warn">Dùng thư viện không chính thức, trái điều khoản của Google; rủi ro thấp nhưng có thể bị chặn. Nên dùng <b>tài khoản Google phụ</b>.</div>
+    <div class="log" id="log2"></div><div class="err" id="err2"></div>
+  </div>
+
+  <div class="card" id="s3">
+    <h2><span class="num">3</span>Tạo bản sao</h2>
+    <p>Up tin nhắn đã ẩn danh lên một notebook NotebookLM riêng của bạn. Mất vài phút.</p>
+    <div class="row"><button class="btn primary" id="doUpload">Tạo / cập nhật</button><span id="s3info"></span></div>
+    <div class="log" id="log3"></div><div class="err" id="err3"></div>
+  </div>
+
+  <div class="card" id="s4">
+    <h2><span class="num">✎</span>Về bạn <small style="color:var(--muted);font-weight:500">(tuỳ chọn, sửa lúc nào cũng được)</small></h2>
+    <p>Bản sao chỉ biết chuyện đời bạn qua tin nhắn và phần này. Ghi thêm để nó bớt bịa.</p>
+    <textarea id="about"></textarea>
+    <div class="row"><button class="btn" id="saveAbout">Lưu</button><span id="s4info"></span></div>
+    <div class="log" id="log4"></div><div class="err" id="err4"></div>
+    <details><summary>Xem giọng nhắn tin đã rút ra</summary><pre class="persona" id="persona"></pre></details>
+  </div>
+</main>
+
+<section id="chat" class="view">
+  <div class="chat-head">
+    <div class="avatar" id="av">?</div>
+    <div class="who"><b id="cname">Bản sao</b><small>bản sao AI · có thể bịa</small></div>
+    <div class="right"><span id="quota"></span><button class="btn" id="newChat">Chat mới</button></div>
+  </div>
+  <div id="msgs"><div class="empty" id="empty">Nhắn gì đó đi 👋</div></div>
+  <div class="composer">
+    <textarea id="inp" placeholder="Aa  (Enter để gửi, Shift+Enter xuống dòng)"></textarea>
+    <button id="send" title="Gửi">➤</button>
+  </div>
+</section>
+
+<script>
+const TOKEN = "__TOKEN__";
+const $ = s => document.querySelector(s);
+let S = null, picked = [], history = [], newChat = true, busy = false, lastTask = null, memo = "";
+
+async function api(path, body){
+  const r = await fetch(path, body === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json","X-MessClone":TOKEN}, body:JSON.stringify(body)});
+  const d = await r.json();
+  if(!r.ok) throw new Error(d.error || r.statusText);
+  return d;
+}
+
+/* ---------- tabs ---------- */
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => show(b.dataset.v));
+function show(v){
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  $("#setup").classList.toggle("on", v === "setup");
+  $("#chat").classList.toggle("on", v === "chat");
+  if(v === "chat") $("#inp").focus();
+}
+
+/* ---------- setup ---------- */
+function setPaths(p){ picked = p; $("#paths").textContent = p.join("\n"); }
+$("#pickZip").onclick = async () => { const d = await api("/api/pick", {kind:"files"}); if(d.paths.length) setPaths(d.paths); };
+$("#pickDir").onclick = async () => { const d = await api("/api/pick", {kind:"folder"}); if(d.paths.length) setPaths(d.paths); };
+$("#pathIn").oninput = e => setPaths(e.target.value ? [e.target.value] : []);
+
+const STEP = {process:1, login:2, upload:3, about:4};
+async function run(path, body, step){
+  $("#err" + step).textContent = "";
+  try{ await api(path, body); poll(); }
+  catch(e){ $("#err" + step).textContent = e.message; }
+}
+$("#doProcess").onclick = () => {
+  const paths = picked.length ? picked : (S && S.stats ? [] : []);
+  if(!paths.length){ $("#err1").textContent = "Chọn file hoặc thư mục trước đã"; return; }
+  run("/api/process", {paths, me: $("#meRow").style.display !== "none" ? $("#meSel").value : null}, 1);
+};
+$("#doLogin").onclick = () => run("/api/login", {}, 2);
+$("#doLoginFresh").onclick = () => run("/api/login", {fresh:true}, 2);
+$("#doUpload").onclick = () => run("/api/upload", {}, 3);
+$("#saveAbout").onclick = async () => {
+  $("#err4").textContent = "";
+  try{ await api("/api/about", {text: $("#about").value}); $("#s4info").textContent = "Đã lưu"; poll(); }
+  catch(e){ $("#err4").textContent = e.message; }
+};
+
+function render(){
+  const st = S.stats, t = S.task;
+  $("#s1").classList.toggle("done", !!st);
+  $("#s2").classList.toggle("done", !!S.account);
+  $("#s3").classList.toggle("done", !!S.notebook_id && S.uploaded_for === (st && st.me));
+  $("#s1info").innerHTML = st ? `<span class="stat"><b>${st.pairs.toLocaleString()}</b> cặp hỏi-đáp</span><span class="stat"><b>${st.threads_used}</b> đoạn chat</span><span class="stat">là <b>${st.me}</b></span>` : "";
+  if(st && st.me_candidates){
+    $("#meRow").style.display = "flex";
+    $("#meSel").innerHTML = st.me_candidates.map(n => `<option ${n===st.me?"selected":""}>${n.replace(/</g,"&lt;")}</option>`).join("");
+  }
+  $("#s2info").textContent = S.account ? "Đã đăng nhập: " + S.account : "";
+  $("#doLoginFresh").style.display = S.account ? "" : "none";
+  $("#s3info").textContent = S.uploaded_at ? "Cập nhật lần cuối: " + S.uploaded_at.replace("T"," ") : "";
+  if(document.activeElement !== $("#about") && !$("#about").dataset.touched) $("#about").value = S.about;
+  $("#persona").textContent = S.persona || "(chưa có, làm bước 1 trước)";
+  const name = S.name || "Bản sao";
+  $("#cname").textContent = name; $("#av").textContent = name[0].toUpperCase();
+  $("#quota").textContent = S.used_today ? `hôm nay ${S.used_today}/~50 lượt` : "";
+
+  for(const k in STEP){
+    const i = STEP[k], log = $("#log" + i);
+    if(t.name === k){
+      log.style.display = t.log.length ? "block" : "none";
+      log.textContent = t.log.join("\n"); log.scrollTop = 1e9;
+      if(t.error) $("#err" + i).textContent = t.error;
+    }
+  }
+  const b = t.running;
+  ["#doProcess","#doLogin","#doLoginFresh","#doUpload","#saveAbout","#pickZip","#pickDir"].forEach(s => $(s).disabled = b);
+}
+$("#about").oninput = () => $("#about").dataset.touched = 1;
+
+async function poll(){
+  S = await api("/api/state");
+  render();
+  if(S.task.running) setTimeout(poll, 1000);
+  else if(lastTask === "upload" && !S.task.error && S.task.name === "upload") show("chat");
+  lastTask = S.task.running ? S.task.name : null;
+}
+
+/* ---------- chat ---------- */
+const msgs = $("#msgs");
+function bubble(cls, text){
+  $("#empty") && $("#empty").remove();
+  const d = document.createElement("div"); d.className = cls; d.textContent = text;
+  msgs.appendChild(d); msgs.scrollTop = 1e9; return d;
+}
+function typing(on){
+  let t = $(".typing");
+  if(on && !t){ t = document.createElement("div"); t.className = "typing"; t.innerHTML = "<i></i><i></i><i></i>"; msgs.appendChild(t); msgs.scrollTop = 1e9; }
+  if(!on && t) t.remove();
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function send(){
+  const text = $("#inp").value.trim();
+  if(!text || busy) return;
+  if(!S || !S.notebook_id){ bubble("sys e", "Làm xong 3 bước ở tab Thiết lập trước đã"); return; }
+  $("#inp").value = ""; autosize();
+  if(history.length && history[history.length-1].role === "me") msgs.appendChild(Object.assign(document.createElement("div"), {className:"gap"}));
+  text.split("\n").filter(Boolean).forEach(l => bubble("b user", l));
+  // tin liên tiếp của người dùng gộp chung 1 lượt
+  const last = history[history.length-1];
+  if(last && last.role === "user") last.text += "\n" + text; else history.push({role:"user", text});
+  busy = true; $("#send").disabled = true; typing(true);
+  try{
+    const d = await api("/api/chat", {history, new_chat: newChat, memo});
+    newChat = false; memo = d.memo || memo;
+    msgs.appendChild(Object.assign(document.createElement("div"), {className:"gap"}));
+    for(let i = 0; i < d.lines.length; i++){
+      if(i){ typing(true); await sleep(350 + Math.min(1500, d.lines[i].length * 35)); }
+      typing(false); bubble("b me", d.lines[i]);
+    }
+    history.push({role:"me", text: d.lines.join("\n")});
+    S.used_today = (S.used_today || 0) + 1; $("#quota").textContent = `hôm nay ${S.used_today}/~50 lượt`;
+  }catch(e){
+    typing(false); bubble("sys e", e.message);
+    if(history.length && history[history.length-1].role === "user") history.pop();
+  }finally{ busy = false; $("#send").disabled = false; typing(false); $("#inp").focus(); }
+}
+$("#send").onclick = send;
+$("#inp").addEventListener("keydown", e => { if(e.key === "Enter" && !e.shiftKey){ e.preventDefault(); send(); } });
+function autosize(){ const i = $("#inp"); i.style.height = "42px"; i.style.height = Math.min(140, i.scrollHeight) + "px"; }
+$("#inp").addEventListener("input", autosize);
+$("#newChat").onclick = () => { history = []; newChat = true; memo = ""; msgs.innerHTML = '<div class="empty" id="empty">Nhắn gì đó đi 👋</div>'; $("#inp").focus(); };
+
+poll().then(() => { if(S.notebook_id && S.stats) show("chat"); });
+</script>
+</body>
+</html>

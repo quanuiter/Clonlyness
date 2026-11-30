@@ -1,0 +1,312 @@
+"""Đọc file tải về từ Facebook (Messenger, định dạng JSON), ẩn danh, cắt thành các cặp "người ta nói -> mình rep".
+
+Nhận: thư mục đã giải nén, một hoặc nhiều file .zip, hoặc thư mục chứa các file .zip.
+"""
+import glob, json, os, re, statistics, zipfile
+from collections import Counter, defaultdict
+from datetime import datetime
+
+BURST_GAP_MS = 5 * 60 * 1000          # tin liên tiếp cùng người trong 5 phút = 1 lượt
+MAX_REPLY_GAP_MS = 6 * 3600 * 1000    # rep sau quá 6 tiếng thì không tính là cặp hỏi-đáp
+SKIP_THREADS = ("metaai_", "messenger_")
+CTX_TURNS = 8
+PAUSE_MS = 30 * 60 * 1000             # lặng >30 phút: đánh dấu "một lúc sau"
+NEW_TOPIC_GAP_MS = 3 * 3600 * 1000    # lặng >3 tiếng: chuyện khác, cắt ngữ cảnh
+MSG_FILE_RE = re.compile(r"(?:^|/)([^/]+)/message_\d+\.json$")
+
+SYSTEM_PATTERNS = re.compile(
+    r"(đã gửi một|đã gửi \d+|đã thả|đã bày tỏ cảm xúc|đã thu hồi|đã đặt biệt danh|"
+    r"đã đổi tên nhóm|đã thêm .* vào nhóm|đã rời khỏi nhóm|đã xóa .* khỏi nhóm|đã ghim|"
+    r"đã bắt đầu cuộc gọi|cuộc gọi kết thúc|đã bỏ lỡ cuộc gọi|đã trả lời|"
+    r"sent an attachment|sent a photo|sent a sticker|reacted .* to your message|"
+    r"unsent a message|missed your call|started a call|named the group|"
+    r"changed the group photo|set the nickname|pinned a message|joined the chat|"
+    r"reacted .+ to a message|the chat has been named|removed the chat description|"
+    r"changed the chat|left the group|added .+ to the group|removed .+ from the group|"
+    r"created the group|turned on|turned off|the video chat ended|joined the video chat)",
+    re.I,
+)
+CURSES = ["đm", "dm", "đkm", "đcm", "dcm", "vl", "vcl", "vkl", "vãi", "đéo", "deo", "địt",
+          "lồn", "lol", "cặc", "cc", "clm", "đmm", "vđ", "ml", "cl", "fuck", "shit", "wtf"]
+EMOJI_RE = re.compile("[\U0001F300-\U0001FAFF\U00002600-\U000027BF\U0001F1E6-\U0001F1FF]")
+PHONE_RE = re.compile(r"(\+84|\b0)\d[\d .-]{7,11}\d\b")
+EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
+URL_RE = re.compile(r"https?://\S+|www\.\S+")
+TOKEN_RE = re.compile(r"[\wÀ-ỹ]+", re.U)
+
+
+class ExportError(Exception):
+    pass
+
+
+def fix(s):
+    """Facebook lưu UTF-8 dưới dạng latin-1 escape -> sửa lại tiếng Việt."""
+    if not isinstance(s, str):
+        return s
+    try:
+        return s.encode("latin1").decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return s
+
+
+def _expand(paths):
+    """Thư mục chứa toàn file zip -> danh sách zip; còn lại giữ nguyên."""
+    out = []
+    for p in paths:
+        p = os.path.abspath(os.path.expanduser(p.strip().strip('"')))
+        if not os.path.exists(p):
+            raise ExportError(f"Không thấy: {p}")
+        if os.path.isdir(p):
+            zips = glob.glob(os.path.join(p, "*.zip"))
+            has_json = next(glob.iglob(os.path.join(p, "**", "message_*.json"), recursive=True), None)
+            out += [p] if has_json else zips
+            if not has_json and not zips:
+                out.append(p)
+        else:
+            out.append(p)
+    return out
+
+
+def iter_message_files(paths):
+    """-> (id đoạn chat, nội dung JSON) cho mọi file message_N.json, kể cả nằm trong zip."""
+    html_seen = False
+    for p in _expand(paths):
+        if os.path.isdir(p):
+            for f in glob.iglob(os.path.join(p, "**", "message_*.*"), recursive=True):
+                if f.endswith(".html"):
+                    html_seen = True
+                m = MSG_FILE_RE.search(f.replace("\\", "/"))
+                if m:
+                    with open(f, "rb") as fh:
+                        yield m.group(1), fh.read()
+        elif zipfile.is_zipfile(p):
+            with zipfile.ZipFile(p) as z:
+                for name in z.namelist():
+                    if name.endswith(".html") and "/message_" in name:
+                        html_seen = True
+                    m = MSG_FILE_RE.search(name)
+                    if m:
+                        yield m.group(1), z.read(name)
+        else:
+            raise ExportError(f"Không phải thư mục hay file .zip: {p}")
+    if html_seen:
+        yield None, b"__HTML__"
+
+
+def load_threads(paths, log=print):
+    threads = defaultdict(lambda: {"participants": set(), "messages": [], "title": ""})
+    n_files, html = 0, False
+    for tid, raw in iter_message_files(paths):
+        if tid is None:
+            html = True
+            continue
+        if tid.startswith(SKIP_THREADS):
+            continue
+        d = json.loads(raw)
+        t = threads[tid]
+        t["title"] = fix(d.get("title", ""))
+        t["participants"].update(fix(x["name"]) for x in d.get("participants", []))
+        t["messages"].extend(d.get("messages", []))
+        n_files += 1
+        if n_files % 200 == 0:
+            log(f"Đã đọc {n_files} file tin nhắn...")
+    if not threads:
+        if html:
+            raise ExportError("File tải về đang ở dạng HTML. Vào Facebook tải lại, chọn Định dạng: JSON.")
+        raise ExportError("Không tìm thấy tin nhắn nào (file message_1.json). Chọn đúng file/thư mục tải về từ Facebook.")
+    log(f"Đọc xong {n_files} file, {len(threads)} đoạn chat")
+    return threads
+
+
+def sender_counts(threads):
+    c = Counter()
+    for t in threads.values():
+        c.update(set(fix(m.get("sender_name", "")) for m in t["messages"]))
+    return c
+
+
+class Anonymizer:
+    PREFIX = r"(@|\b(?:a|anh|chị|c|e|em|thg|thằng|bà|ông|con|cu|bé|ad|bro|ku|chú|cô|bác|bạn)\s+)"
+
+    def __init__(self, me):
+        self.me = me
+        self.map, self.full, self.given = {}, {}, {}
+        self._re = None
+
+    def alias(self, name):
+        if name == self.me:
+            return "TÔI"
+        if name not in self.map:
+            a = self.map[name] = f"Người{len(self.map) + 1}"
+            parts = name.split()
+            variants = {name}
+            if len(parts) >= 2:
+                variants.add(" ".join(parts[-2:]))
+            for v in variants:
+                if len(v.strip()) >= 2:
+                    self.full.setdefault(v.lower(), a)
+            if parts and len(parts[-1]) >= 2:  # tên riêng chỉ che khi gọi kiểu "a Vũ", "@Vũ"
+                self.given.setdefault(parts[-1].lower(), a)
+            self._re = None
+        return self.map[name]
+
+    def _compile(self):
+        alt = lambda keys: "|".join(map(re.escape, sorted(keys, key=len, reverse=True))) or r"(?!x)x"
+        self._re = (re.compile(r"\b(" + alt(self.full) + r")\b", re.I),
+                    re.compile(self.PREFIX + r"(" + alt(self.given) + r")\b", re.I))
+
+    def text(self, s):
+        s = URL_RE.sub("[link]", s)
+        s = EMAIL_RE.sub("[email]", s)
+        s = PHONE_RE.sub("[sđt]", s)
+        if not self.map:
+            return s
+        if self._re is None:
+            self._compile()
+        full_re, given_re = self._re
+        s = full_re.sub(lambda m: self.full[m.group(1).lower()], s)
+        return given_re.sub(lambda m: m.group(1) + self.given[m.group(2).lower()], s)
+
+
+def group_name(title, n, anon):
+    """Nhóm không đặt tên thì Facebook lấy tên thành viên làm tiêu đề -> thay bằng số."""
+    if not title or re.search(r",| and \d* ?others?| and ", title):
+        return f"Nhóm chat #{n}"
+    return anon.text(title)
+
+
+def msg_text(m):
+    c = fix(m.get("content"))
+    if c and not SYSTEM_PATTERNS.search(c):
+        return c.strip()
+    for key, tag in (("sticker", "[sticker]"), ("photos", "[ảnh]"), ("gifs", "[gif]"),
+                     ("videos", "[video]"), ("audio_files", "[voice]")):
+        if m.get(key):
+            return tag
+    return None
+
+
+def process(paths, out_dir, me=None, log=print):
+    """Đọc export -> ghi out_dir/pairs.jsonl + stats.json. Trả về stats."""
+    threads = load_threads(paths, log)
+    counts = sender_counts(threads)
+    candidates = [n for n, _ in counts.most_common(8)
+                  if n and n not in ("Facebook user", "Người dùng Facebook", "Facebook User")][:6]
+    me = me or candidates[0]
+    if me not in counts:
+        raise ExportError(f"Không thấy ai tên '{me}' trong tin nhắn. Gợi ý: {', '.join(candidates)}")
+    log(f"Bạn là: {me}. Đang ẩn danh và cắt cặp hỏi-đáp...")
+    anon = Anonymizer(me)
+    for t in threads.values():
+        for n in t["participants"]:
+            anon.alias(n)
+
+    seen = set()  # cùng đoạn chat có thể nằm ở nhiều thư mục (inbox / archived / e2ee) -> bỏ tin trùng
+    for tid in sorted(threads, key=lambda k: k):
+        uniq = []
+        for m in threads[tid]["messages"]:
+            key = (m.get("sender_name"), m.get("timestamp_ms"), m.get("content"))
+            if key not in seen:
+                seen.add(key)
+                uniq.append(m)
+        threads[tid]["messages"] = uniq
+
+    thread_no = {tid: n for n, tid in enumerate(sorted(threads))}
+    pairs, my_turns, latencies, hours, per_thread = [], [], [], Counter(), {}
+    for tid, t in threads.items():
+        turns = []
+        for m in sorted(t["messages"], key=lambda m: m.get("timestamp_ms", 0)):
+            if m.get("is_unsent"):
+                continue
+            txt = msg_text(m)
+            if not txt:
+                continue
+            sender = fix(m.get("sender_name", ""))
+            anon.alias(sender)
+            ts = m["timestamp_ms"]
+            if turns and turns[-1]["sender"] == sender and ts - turns[-1]["end"] <= BURST_GAP_MS:
+                turns[-1]["lines"].append(txt)
+                turns[-1]["end"] = ts
+            else:
+                turns.append({"sender": sender, "lines": [txt], "start": ts, "end": ts})
+
+        mine = [x for x in turns if x["sender"] == me]
+        if len(mine) < 5:
+            continue
+        senders = {x["sender"] for x in turns}
+        is_group = len(t["participants"]) > 2 or len(senders) > 2
+        per_thread[thread_no[tid]] = {"type": "group" if is_group else "dm", "my_turns": len(mine)}
+
+        for i, tr in enumerate(turns):
+            if tr["sender"] != me:
+                continue
+            lines = [anon.text(l) for l in tr["lines"]]
+            my_turns.append(lines)
+            hours[datetime.fromtimestamp(tr["start"] / 1000).hour] += 1
+            if i == 0 or turns[i - 1]["sender"] == me:
+                continue
+            gap = tr["start"] - turns[i - 1]["end"]
+            if gap > MAX_REPLY_GAP_MS:
+                continue
+            latencies.append(gap / 1000)
+            window = [turns[i - 1]]
+            for k in range(i - 2, max(-1, i - 1 - CTX_TURNS), -1):
+                if window[0]["start"] - turns[k]["end"] > NEW_TOPIC_GAP_MS:
+                    break
+                window.insert(0, turns[k])
+            ctx = []
+            for j, p in enumerate(window):
+                if j and p["start"] - window[j - 1]["end"] > PAUSE_MS:
+                    ctx.append("(... một lúc sau ...)")
+                who = "TÔI" if p["sender"] == me else (anon.alias(p["sender"]) if is_group else "BẠN")
+                ctx.append(f"{who}: " + " / ".join(anon.text(l) for l in p["lines"]))
+            pairs.append({"type": "group" if is_group else "dm", "context": ctx,
+                          "group": group_name(t["title"], thread_no[tid], anon) if is_group else "",
+                          "thread": thread_no[tid], "reply": lines, "reply_after_s": round(gap / 1000)})
+
+    if len(pairs) < 50:
+        raise ExportError(f"Chỉ được {len(pairs)} cặp hỏi-đáp, quá ít để bắt chước. Tải thêm tin nhắn (chọn khoảng thời gian dài hơn).")
+
+    all_lines = [l for t in my_turns for l in t if not l.startswith("[")]
+    tokens = [w.lower() for l in all_lines for w in TOKEN_RE.findall(l)]
+    tok_c = Counter(tokens)
+    n_lines = max(1, len(all_lines))
+    lens = [len(TOKEN_RE.findall(l)) for l in all_lines] or [0]
+    stats = {
+        "me": me,
+        "me_candidates": candidates,
+        "threads_used": len(per_thread),
+        "groups": sum(1 for v in per_thread.values() if v["type"] == "group"),
+        "my_turns": len(my_turns),
+        "my_lines": len(all_lines),
+        "pairs": len(pairs),
+        "words_per_line": {"mean": round(statistics.mean(lens), 2), "median": statistics.median(lens),
+                           "p90": sorted(lens)[int(len(lens) * 0.9)]},
+        "lines_per_turn_mean": round(statistics.mean(len(t) for t in my_turns), 2),
+        "pct_lines_start_lowercase": round(100 * sum(l[:1].islower() for l in all_lines) / n_lines, 1),
+        "pct_lines_end_with_period": round(100 * sum(l.endswith(".") for l in all_lines) / n_lines, 1),
+        "pct_lines_with_question": round(100 * sum("?" in l for l in all_lines) / n_lines, 1),
+        "pct_lines_no_diacritics": round(100 * sum(bool(TOKEN_RE.search(l)) and l.isascii() for l in all_lines) / n_lines, 1),
+        "reply_latency_s_median": statistics.median(latencies) if latencies else None,
+        "active_hours": dict(sorted(hours.items())),
+        "top_words": tok_c.most_common(80),
+        "top_bigrams": [(" ".join(k), v) for k, v in Counter(zip(tokens, tokens[1:])).most_common(40)],
+        "top_one_word_replies": Counter(l.lower() for l in all_lines if len(TOKEN_RE.findall(l)) == 1).most_common(30),
+        "curse_counts": {w: tok_c[w] for w in CURSES if tok_c[w]},
+        "curse_per_100_lines": round(100 * sum(tok_c[w] for w in CURSES) / n_lines, 2),
+        "top_emoji": Counter(e for l in all_lines for e in EMOJI_RE.findall(l)).most_common(15),
+        "top_text_emoticons": Counter(e for l in all_lines
+                                      for e in re.findall(r"[:;=x]+[)(dDpP3]+|=\)+|\^\^|<3", l)).most_common(10),
+        "pct_lines_with_laugh": round(100 * sum(bool(re.search(r":\)\)|=\)\)|kk+|haha|hihi|=\)|:v|😂|🤣", l, re.I))
+                                                for l in all_lines) / n_lines, 1),
+        "processed_at": datetime.now().isoformat(timespec="seconds"),
+    }
+
+    os.makedirs(out_dir, exist_ok=True)
+    with open(os.path.join(out_dir, "stats.json"), "w", encoding="utf-8") as f:
+        json.dump(stats, f, ensure_ascii=False, indent=1)
+    with open(os.path.join(out_dir, "pairs.jsonl"), "w", encoding="utf-8") as f:
+        for p in pairs:
+            f.write(json.dumps(p, ensure_ascii=False) + "\n")
+    log(f"Xong: {len(per_thread)} đoạn chat, {len(pairs)} cặp hỏi-đáp")
+    return stats
