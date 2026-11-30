@@ -2,7 +2,7 @@
 import datetime, json, os, re, secrets, socket, subprocess, sys, threading, traceback, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import fbexport, hoso, pacing, persona, sources
+from . import fbexport, hoso, pacing, persona, semantic, sources
 from .nlm import NLM, login_cmd, persona_prompt
 from .retrieval import Retriever, load_pairs
 
@@ -56,6 +56,7 @@ class App:
         self.task = {"name": None, "running": False, "log": [], "error": None}
         self.lock = threading.Lock()
         self._retrievers = {}
+        self._indexes, self._building = {}, set()
 
     def _migrate(self):
         """Bản 0.1: dữ liệu nằm thẳng trong data/ -> chuyển vào data/profiles/self/."""
@@ -196,7 +197,32 @@ class App:
         self._retrievers.pop(pid, None)
         log("Đang dựng bộ tìm ví dụ...")
         self.retriever(pid)
+        self._indexes.pop(pid, None)
+        semantic.build_index(self.pp(pid=pid), DATA, log)  # tìm theo nghĩa + kho kỷ niệm (không được thì vẫn chạy bằng chữ)
         return stats
+
+    def index(self, pid=None):
+        """Chỉ mục nghĩa của bản sao. Bản sao cũ chưa có thì dựng ngầm (không chặn chat; xong thì lượt sau dùng)."""
+        pid = pid or self.pid
+        if pid not in self._indexes:
+            self._indexes[pid] = semantic.ProfileIndex(self.pp(pid=pid))
+        idx = self._indexes[pid]
+        stale = idx.ok and idx.L is None   # chỉ mục bản cũ thiếu vector từng câu của kỷ niệm -> bổ sung (nhanh, ~20s)
+        if (not idx.ok or stale) and pid not in self._building and os.path.exists(self.pp("pairs.jsonl", pid=pid)):
+            self._building.add(pid)
+
+            def bg():
+                try:
+                    enc = semantic.get_encoder(DATA, log=lambda m: print(m, flush=True)) if stale else None
+                    if stale and enc is not None:
+                        semantic.build_line_index(self.pp(pid=pid), enc, idx.mem)
+                        self._indexes[pid] = semantic.ProfileIndex(self.pp(pid=pid))
+                    elif not stale and semantic.build_index(self.pp(pid=pid), DATA, log=lambda m: print(m, flush=True)):
+                        self._indexes[pid] = semantic.ProfileIndex(self.pp(pid=pid))
+                finally:
+                    self._building.discard(pid)
+            threading.Thread(target=bg, daemon=True).start()
+        return idx
 
     def do_process(self, paths, me=None):
         def fn(log):
@@ -466,7 +492,7 @@ class App:
             self._retrievers[key] = Retriever(ps) if ps else None
         return self._retrievers[key]
 
-    def chat(self, history, new_chat, memo="", kind="reply", allow_seen=False, idle_min=0, who=""):
+    def chat(self, history, new_chat, memo="", kind="reply", allow_seen=False, idle_min=0, who="", told=()):
         nb = self.prof.get("notebook_id")
         if not nb:
             raise RuntimeError("Bản sao này chưa up dữ liệu lên NotebookLM (bước 3)")
@@ -481,15 +507,33 @@ class App:
         laugh = self._stats().get("pct_lines_with_laugh", 15)
         last_user = next((m["text"] for m in reversed(history) if m["role"] == "user"), "")
         n = pacing.target_lines(bh, last_user if kind == "reply" else "kể")  # số tin lượt này, theo phân bố thật + ngữ cảnh
+        idx, qvec = self.index(), None
+        if idx.ok:   # vector nghĩa của chuyện đang nói: câu mới nhất của người kia + 1 câu ngay trước cho đủ ngữ cảnh
+            enc = semantic.get_encoder(DATA, log=lambda m: None)
+            if enc is not None:
+                import numpy as np
+                cur = history[-1]["text"] if kind == "reply" else last_user
+                prev = [l for m in history[-4:-1] for l in m["text"].split("\n") if l.strip()][-3:]
+                v = enc.encode([" / ".join(l for l in cur.split("\n") if l.strip()), " / ".join(prev) or " "]).astype(np.float32)
+                qvec = 0.75 * v[0] + (0.25 * v[1] if prev else 0)   # lượt mới nhất là chính, vài câu trước chỉ bổ nghĩa
+                qvec /= max(float(np.linalg.norm(qvec)), 1e-9)
+                # kỷ niệm: chấm riêng từng dòng có nội dung của lượt mới nhất (một lượt hay gồm vài ý: "nuôi mèo" + "cute vl")
+                cl = [l for l in cur.split("\n") if len(l.split()) >= 3][-4:]
+                multi = len([l for l in cur.split("\n") if l.strip()]) > 1
+                qmem = np.vstack([qvec] + ([enc.encode(cl).astype(np.float32)] if cl and multi else []))
+        mems = idx.memories(qmem, k=3, exclude=set(told or ())) if qvec is not None else []
+        last_told = idx.mem_by_id.get((told or [None])[-1]) if idx.ok and told else None
         if kind == "nudge":
             nr = self.nudge_retriever()
             examples, nudge_ex = [], (nr.search(recent + "\n" + memo, k=6) if nr else [])
         else:
             r = self.retriever()
-            examples, nudge_ex = (pacing.pick_examples(r.search(recent, k=14), n) if r else []), []
+            examples, nudge_ex = (pacing.pick_examples(r.search(recent, k=14, qvec=qvec, index=idx), n) if r else []), []
         out = self.nlm.reply(nb, self.name, history, examples, new_chat, memo, kind=kind, behavior=bh,
                              allow_seen=allow_seen, nudge_examples=nudge_ex, idle_min=idle_min,
-                             now=self.hoso_meta().get("now", ""), who=who[:200], target_lines=n, laugh_pct=laugh)
+                             now=self.hoso_meta().get("now", ""), who=who[:200], target_lines=n, laugh_pct=laugh,
+                             memories=mems, last_told=last_told)
+        out["told"] = out.pop("ke", None)   # client nhớ đã kể chuyện nào trong cuộc chat này -> lượt sau không kể lại
         out["lines"] = pacing.tame(out.get("lines") or [], history, laugh)  # cười đúng tỉ lệ thật, bớt lặp từ mở đầu
         if out.pop("refused") and kind == "reply":
             # Google chặn nội dung -> lảng đi bằng câu rep cụt quen thuộc của chính người đó, khỏi lộ giọng trợ lý
@@ -616,7 +660,8 @@ def make_handler(app, port):
                                                     kind="nudge" if body.get("kind") == "nudge" else "reply",
                                                     allow_seen=bool(body.get("allow_seen")),
                                                     idle_min=int(body.get("idle_min") or 0),
-                                                    who=str(body.get("who") or "")))
+                                                    who=str(body.get("who") or ""),
+                                                    told=[str(x) for x in (body.get("told") or [])][-50:]))
                 else:
                     return self._send(404, {"error": "not found"})
                 self._send(200, {"ok": True})

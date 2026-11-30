@@ -65,14 +65,24 @@ class Retriever:
             docs.append(tok(" ".join(p["context"])) + tok(last))  # câu cuối của người kia tính gấp đôi
         self.bm25 = BM25(docs)
 
-    def search(self, text, k=8):
-        """Ví dụ giống tình huống nhất. Người thật vừa nói kiểu bây giờ vừa nhắc chuyện cũ, nên:
+    def search(self, text, k=8, qvec=None, index=None):
+        """Ví dụ giống tình huống nhất. Có chỉ mục nghĩa thì gộp điểm theo NGHĨA (câu na ná ý) với điểm theo CHỮ (BM25).
+        Người thật vừa nói kiểu bây giờ vừa nhắc chuyện cũ, nên:
         - ưu tiên nhẹ tin gần đây (giọng đổi theo năm), nhưng vẫn chừa chỗ cho tin cũ đúng ý nhất;
         - câu đang nhắc chuyện cũ ("hồi cấp 3", "năm ngoái", "2022"...) thì bỏ hẳn ưu tiên tin mới."""
         q = tok(text)
-        if not q:
+        if not q and qvec is None:
             return []
-        rel = self.bm25.scores(q)
+        rel = self.bm25.scores(q) if q else [0.0] * len(self.pairs)
+        if qvec is not None and index is not None and getattr(index, "ok", False):
+            import numpy as np
+            if getattr(self, "_rows_for", None) is not index:   # map cặp -> dòng trong ma trận vector (tính 1 lần)
+                self._rows = np.array([index.row.get(p["id"], -1) for p in self.pairs])
+                self._rows_for = index
+            sem = (index.E.astype(np.float32) @ qvec.astype(np.float32))[np.maximum(self._rows, 0)]
+            sem[self._rows < 0] = 0
+            top = max(rel) or 1.0
+            rel = [0.45 * (r / top) + 0.55 * max(0.0, float(s)) for r, s in zip(rel, sem)]
         for i, p in enumerate(self.pairs):
             if p.get("reply_after_s", 0) <= 900:
                 rel[i] *= 1.2  # rep nhanh -> chắc chắn là đang trả lời đoạn ngay trên

@@ -92,6 +92,8 @@ Mỗi lượt gửi nguyên văn 15 tin gần nhất, cộng một **ghi nhớ**
 
 **Theo thời gian:** file nguồn có mốc `--- tháng MM/YYYY ---` và mỗi câu hỏi kèm ngày hôm nay, để bản sao biết chuyện nào là "dạo này", chuyện nào đã cũ. Khi chọn ví dụ để bắt giọng, tin gần đây được ưu tiên nhẹ (giọng nhắn tin đổi theo năm) nhưng luôn chừa chỗ cho tin cũ đúng ý; câu nhắc chuyện cũ ("hồi cấp 3", "năm 2021"...) thì bỏ ưu tiên tin mới. Mỗi ví dụ ghi tháng, để bản sao nhắc kỷ niệm đúng là chuyện đã qua.
 
+**Hiểu nghĩa và kể chuyện của mình:** app dùng một model nhỏ chạy ngay trên máy (paraphrase-multilingual-MiniLM, ~113MB, tự tải lần đầu vào `data/models/`, không gọi API) để tìm tình huống *na ná về nghĩa* chứ không chỉ trùng chữ. Từ tin nhắn cũ, app gom một **kho kỷ niệm**: những lần người đó nhắn dài hơn hẳn bình thường (kể chuyện, tâm sự). Khi bạn kể chuyện gì, app tìm vài kỷ niệm thật gần ý nhất (chỉ lấy khi nổi hẳn lên so với mức nền, tin chung chung kiểu "ăn chưa" thì không kéo gì) và đưa cho bản sao kèm cách chia sẻ như người thật: nghe và hỏi han trước, chỉ kể chuyện mình khi thật sự giống, kể ngắn rồi quay lại chuyện của bạn, không bịa, không kể lại chuyện đã kể trong cùng cuộc chat. Lần đầu mở bản sao cũ, app dựng chỉ mục này ngầm (vài phút), chat vẫn dùng bình thường trong lúc đó.
+
 ## Phát hành bản exe (cho người duy trì repo)
 
 Đẩy một tag dạng `v0.2.0` → GitHub Actions ([release.yml](.github/workflows/release.yml)) tự build `MessClone.exe` bằng PyInstaller ([messclone.spec](messclone.spec)) và đăng zip lên Releases.

@@ -473,7 +473,7 @@ const TOKEN = "__TOKEN__";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const icon = id => `<svg class="i"><use href="#i-${id}"/></svg>`;
-let S = null, picked = [], insp = null, step = null, history = [], newChat = true, lastTask = null, memo = "", showPick = false;
+let S = null, picked = [], insp = null, step = null, history = [], newChat = true, lastTask = null, memo = "", told = [], showPick = false;
 
 async function api(path, body){
   const r = await fetch(path, body === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json","X-MessClone":TOKEN}, body:JSON.stringify(body)});
@@ -1059,7 +1059,7 @@ async function startTurn(kind, idleMin = 0){
   const cid = chatId;
   let d;
   try{
-    d = await api("/api/chat", {history, new_chat: newChat, memo, kind, allow_seen: allowSeen, idle_min: idleMin, who: whoFor()});
+    d = await api("/api/chat", {history, new_chat: newChat, memo, kind, allow_seen: allowSeen, idle_min: idleMin, who: whoFor(), told});
     quota();
   }catch(e){
     clearTimeout(seenTimer); typing(false); inflight = false;
@@ -1070,6 +1070,7 @@ async function startTurn(kind, idleMin = 0){
   inflight = false;
   if(cid !== chatId){ typing(false); return; }   // đã bấm Chat mới / đổi bản sao trong lúc chờ: bỏ câu của cuộc chat cũ
   newChat = false; memo = d.memo || memo;
+  if(d.told && !told.includes(d.told)) told.push(d.told);   // chuyện cũ đã kể trong cuộc chat này
   if(mode === "sim" && kind === "reply"){
     const wait = t0 + L - (d.lines[0] ? typeMs(d.lines[0]) : 0) - Date.now();
     if(wait > 0){ displaying = true; await sleep(wait); }
@@ -1167,7 +1168,7 @@ $("#inp").addEventListener("input", autosize);
 function resetChat(){
   chatId++; pendingUser = []; if(typeof setReply === "function") setReply(null);
   gen++; clearTimeout(debounce); clearTimeout(nudgeTimer); debounce = null;
-  history = []; newChat = true; memo = ""; needReply = false; nudgedSinceUser = false; nudgesTotal = 0;
+  history = []; newChat = true; memo = ""; told = []; needReply = false; nudgedSinceUser = false; nudgesTotal = 0;
   reactedLast = false; unsentUsed = false; lastStamp = 0;
   renderIntro();
 }

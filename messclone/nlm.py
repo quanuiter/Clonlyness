@@ -221,10 +221,13 @@ class NLM:
                             r"I can'?t|I'?m sorry|I am unable|nội dung (này )?(không phù hợp|nhạy cảm))", re.I)
 
     def reply(self, nb_id, name, history, examples, new_chat, memo="", kind="reply", behavior=None,
-              allow_seen=False, nudge_examples=(), idle_min=0, now="", who="", target_lines=None, laugh_pct=None):
+              allow_seen=False, nudge_examples=(), idle_min=0, now="", who="", target_lines=None, laugh_pct=None,
+              memories=(), last_told=None):
         """history: [{"role": "user"|"me", "text": "..."}].
         kind="reply": rep tin cuối của người kia; kind="nudge": người kia im lâu, tự nhắn gợi chuyện.
-        -> {"lines": [...], "react": emoji|None, "memo": str, "refused": bool}"""
+        memories: kỷ niệm thật gần nghĩa với chuyện đang nói (semantic.ProfileIndex.memories) - để kể NẾU hợp.
+        last_told: kỷ niệm lượt trước vừa kể (để kể tiếp nếu người kia hỏi thêm, không kể lại từ đầu).
+        -> {"lines": [...], "react": emoji|None, "memo": str, "ke": id|None, "refused": bool}"""
         behavior = behavior or {}
         ctx = []
         for m in history[-self.CTX_TURNS:]:
@@ -278,6 +281,29 @@ class NLM:
                 + (f' Nếu {name} thật sẽ seen rồi để đó không rep thì trả "lines": [] và "react": null.' if allow_seen else
                    ' Ngoài trường hợp chỉ thả cảm xúc, luôn có ít nhất 1 tin trong "lines".'))
 
+        def mem_txt(m, n_ctx=2):
+            when = _t.strftime("tháng %m/%Y", _t.localtime(m["ts"] / 1000)) if m.get("ts") else "không rõ lúc nào"
+            ctx_ = " / ".join(l.split(": ", 1)[-1] for l in (m.get("context") or [])[-n_ctx:])[:160]
+            body = " / ".join(m["text"])
+            body = body if len(body) <= 420 else body[:420] + " …"
+            return f"[{m['id']}] ({when}; lúc đó đang nói về: {ctx_}) {name} kể: {body}"
+        mem_block = ""
+        if memories or last_told:
+            mem_block = (f"\n\nChuyện thật {name} từng kể/tâm sự, gần với chuyện đang nói (chỉ dùng NẾU thật sự hợp, "
+                         f"không hợp thì bỏ qua; đây là chuyện CŨ, kể thì nói đúng là hồi đó):\n"
+                         + "\n".join(mem_txt(m) for m in memories))
+            if last_told:
+                mem_block += (f"\n(Lượt trước {name} vừa kể chuyện {last_told['id']}: {mem_txt(last_told, 1)} - "
+                              "người kia hỏi thêm thì kể tiếp chi tiết, đừng kể lại từ đầu.)")
+        if memories and kind != "nudge":
+            tail += (f" Cách người thật chia sẻ: nghe trước. Người kia đang buồn/đang kể chuyện của họ thì hỏi han, đồng cảm "
+                     f"trước, đừng giành lời kể chuyện mình. {name} chỉ kể chuyện của mình khi thật sự giống hoàn cảnh hoặc "
+                     "được hỏi; kể ngắn 1-2 ý cho người kia thấy mình hiểu rồi quay lại chuyện của họ. Chỉ kể chuyện có trong "
+                     "mục 'Chuyện thật' hoặc nguồn, đúng thời điểm, không bịa thêm chi tiết, không kể lại chuyện đã kể. "
+                     'Có kể chuyện nào trong mục đó thì thêm "ke": "<mã, vd K12>" vào JSON, không thì "ke": null.')
+        elif memories:
+            tail += (f" (Có thể gợi lại một chuyện trong mục 'Chuyện thật' nếu nối được tự nhiên với đoạn chat; "
+                     'dùng chuyện nào thì thêm "ke": "<mã>" vào JSON.)')
         ex_title = (f"Vài lần {name} thật nhắn tiếp khi người kia im (để bắt kiểu gợi chuyện, đừng chép):"
                     if kind == "nudge" else
                     f"Vài lần {name} thật rep trong tình huống na ná (để bắt giọng, đừng chép nếu không hợp):")
@@ -285,7 +311,7 @@ class NLM:
 
         def build(max_ex):
             # NotebookLM từ chối câu hỏi quá dài (~vài nghìn byte) -> nhét ví dụ tới khi chạm ngân sách
-            budget = self.Q_BUDGET - len((chat_part + tail).encode("utf-8"))
+            budget = self.Q_BUDGET - len((chat_part + mem_block + tail).encode("utf-8"))
             exs = []
             for s in pool[:max_ex]:
                 s = s if len(s) <= 500 else s[:250] + " … " + s[-200:]
@@ -294,7 +320,7 @@ class NLM:
                 exs.append(s)
                 budget -= len(s.encode("utf-8")) + 2
             mid = f"\n\n{ex_title}\n\n" + "\n\n".join(exs) if exs else ""
-            return chat_part[-self.Q_BUDGET:] + mid + tail
+            return chat_part[-self.Q_BUDGET:] + mem_block + mid + tail
 
         async def go():
             from notebooklm import ChatError
@@ -324,8 +350,10 @@ class NLM:
                 react = str(react).strip()[:4] if react and str(react).strip().lower() not in ("null", "none") else None
                 rt = d.get("reply_to")
                 rt = str(rt).strip()[:200] if rt and str(rt).strip().lower() not in ("null", "none") else None
+                ke = str(d.get("ke") or "").strip()
+                ke = ke if any(ke == m["id"] for m in memories) else None   # chỉ nhận mã có thật trong danh sách đưa vào
                 return {"lines": lines[:8], "react": react, "reply_to": rt, "memo": str(d.get("memo") or memo)[:600],
-                        "refused": False}
+                        "ke": ke, "refused": False}
             except (ValueError, AttributeError):
                 pass
         if not text.strip() or self.REFUSAL_RE.search(text):  # bị bộ lọc của Google chặn / trả lời kiểu trợ lý

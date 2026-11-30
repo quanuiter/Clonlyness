@@ -2,7 +2,7 @@
 from PyInstaller.utils.hooks import collect_all
 
 datas, binaries, hiddenimports = [("messclone/web", "messclone/web")], [], ["tkinter", "tkinter.filedialog"]
-for pkg in ("notebooklm", "playwright"):
+for pkg in ("notebooklm", "playwright", "onnxruntime", "tokenizers"):
     d, b, h = collect_all(pkg)
     datas += d
     binaries += b
