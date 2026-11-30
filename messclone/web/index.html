@@ -79,6 +79,18 @@ dialog label{display:flex;gap:8px;align-items:flex-start;margin:12px 0;font-size
 .typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
 @keyframes blink{0%,60%,100%{opacity:.3}30%{opacity:1}}
 @keyframes pop{from{transform:scale(.96);opacity:0}to{transform:none;opacity:1}}
+.seen{align-self:flex-end;font-size:11.5px;color:var(--muted);margin:2px 4px 0}
+.b{position:relative}
+.b.has-react{margin-bottom:12px}
+.react{position:absolute;bottom:-12px;left:-8px;background:var(--panel);border:1px solid var(--line);border-radius:999px;font-size:12px;line-height:1;padding:3px 4px}
+.b.unsent{background:transparent!important;border:1px solid var(--line);color:var(--muted);font-style:italic}
+.opts{position:relative}
+.opts summary{list-style:none;padding:6px 10px}
+.opts summary::-webkit-details-marker{display:none}
+.optbox{position:absolute;right:0;top:calc(100% + 6px);z-index:5;width:280px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;box-shadow:0 8px 24px rgba(0,0,0,.18);color:var(--text)}
+.optbox label{display:flex;gap:8px;align-items:center;margin-bottom:8px;font-size:14px}
+.optbox small{color:var(--muted);font-size:12px;line-height:1.4;display:block}
+#mode{padding:6px 8px}
 .composer{display:flex;gap:8px;padding:12px max(16px,calc(50% - 400px));background:var(--panel);border-top:1px solid var(--line)}
 .composer textarea{min-height:42px;height:42px;max-height:140px;border-radius:21px;padding:10px 16px;font-family:inherit;font-size:15px;resize:none}
 .composer button{border:0;background:var(--accent);color:#fff;border-radius:50%;width:42px;height:42px;cursor:pointer;flex:none;font-size:18px}
@@ -150,7 +162,14 @@ dialog label{display:flex;gap:8px;align-items:flex-start;margin:12px 0;font-size
   <div class="chat-head">
     <div class="avatar" id="av">?</div>
     <div class="who"><b id="cname">Bản sao</b><small id="csub">bản sao AI · không phải người thật · có thể bịa</small></div>
-    <div class="right"><span id="quota"></span><button class="btn" id="newChat">Chat mới</button></div>
+    <div class="right"><span id="quota"></span>
+      <select id="mode" title="Cách bản sao rep"><option value="sim">🎭 Giả lập</option><option value="fast">⚡ Nhanh</option></select>
+      <details class="opts"><summary class="btn" title="Tuỳ chọn">⚙</summary><div class="optbox">
+        <label><input type="checkbox" id="optNudge"> Im lâu thì tự nhắn gợi chuyện</label>
+        <label><input type="checkbox" id="optSeen"> Cho phép seen rồi không rep</label>
+        <small>🎭 Giả lập: chờ bạn nhắn xong, rep theo thời gian thật của người đó (tối đa 3 phút), có "Đã xem", gõ rồi xoá, thu hồi tin.<br>⚡ Nhanh: rep ngay.</small>
+      </div></details>
+      <button class="btn" id="newChat">Chat mới</button></div>
   </div>
   <div id="msgs"><div class="empty" id="empty">Nhắn gì đó đi 👋</div></div>
   <div class="composer">
@@ -308,48 +327,174 @@ async function poll(){
 
 /* ---------- chat ---------- */
 const msgs = $("#msgs");
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const store = (k, v) => { try{ if(v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); }catch(e){ return null; } };
+let mode = store("mc_mode") || "sim";                 // "fast": nhanh nhất có thể | "sim": giả lập người thật
+let autoNudge = store("mc_nudge") !== "0";            // im lâu thì bản sao tự nhắn gợi chuyện
+let allowSeen = store("mc_seen") === "1";             // cho phép seen rồi không rep
+let gen = 0, displaying = false, needReply = false, debounce = null, nudgeTimer = null;
+let nudgedSinceUser = false, nudgesTotal = 0, reactedLast = false, unsentUsed = false, lastClone = 0;
+
+$("#mode").value = mode; $("#optNudge").checked = autoNudge; $("#optSeen").checked = allowSeen;
+$("#mode").onchange = e => { mode = e.target.value; store("mc_mode", mode); };
+$("#optNudge").onchange = e => { autoNudge = e.target.checked; store("mc_nudge", autoNudge ? "1" : "0"); if(!autoNudge) clearTimeout(nudgeTimer); };
+$("#optSeen").onchange = e => { allowSeen = e.target.checked; store("mc_seen", allowSeen ? "1" : "0"); };
+
+const B = () => (S && S.behavior) || {};
+function sampleQ(q, dflt){  // bốc 1 giá trị theo phân bố thật (11 mốc phân vị)
+  if(!q || q.length < 11) return dflt;
+  const u = Math.random() * 10, i = Math.floor(u);
+  return i >= 10 ? q[10] : q[i] + (q[i+1] - q[i]) * (u - i);
+}
 function bubble(cls, text){
   $("#empty") && $("#empty").remove();
   const d = document.createElement("div"); d.className = cls; d.textContent = text;
   msgs.appendChild(d); msgs.scrollTop = 1e9; return d;
 }
+function gap(){ msgs.appendChild(Object.assign(document.createElement("div"), {className:"gap"})); }
 function typing(on){
   let t = $(".typing");
   if(on && !t){ t = document.createElement("div"); t.className = "typing"; t.innerHTML = "<i></i><i></i><i></i>"; msgs.appendChild(t); msgs.scrollTop = 1e9; }
   if(!on && t) t.remove();
 }
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-async function send(){
+function markSeen(){
+  document.querySelectorAll(".seen").forEach(e => e.remove());
+  const users = msgs.querySelectorAll(".b.user"); const last = users[users.length - 1];
+  if(!last) return;
+  const s = document.createElement("div"); s.className = "seen"; s.textContent = "Đã xem";
+  last.after(s); msgs.scrollTop = 1e9;
+}
+function addReact(emoji){
+  const users = msgs.querySelectorAll(".b.user"); const last = users[users.length - 1];
+  if(!last || last.querySelector(".react")) return;
+  last.classList.add("has-react");
+  last.appendChild(Object.assign(document.createElement("span"), {className:"react", textContent: emoji}));
+}
+const typeMs = line => mode === "fast" ? 120 : clamp(500 + line.length * 120, 800, 7000);
+function quota(){ S.used_today = (S.used_today || 0) + 1; $("#quota").textContent = `hôm nay ${S.used_today}/~50 lượt`; }
+
+/* người dùng gửi tin */
+function send(){
   const text = $("#inp").value.trim();
-  if(!text || busy) return;
-  if(!S || !S.notebook_id){ bubble("sys e", "Làm xong 3 bước ở tab Thiết lập trước đã"); return; }
+  if(!text) return;
+  if(!S || !S.notebook_id){ bubble("sys e", "Làm xong các bước ở tab Thiết lập trước đã"); return; }
   $("#inp").value = ""; autosize();
-  if(history.length && history[history.length-1].role === "me") msgs.appendChild(Object.assign(document.createElement("div"), {className:"gap"}));
+  clearTimeout(nudgeTimer); nudgedSinceUser = false;
+  if(history.length && history[history.length-1].role === "me") gap();
+  document.querySelectorAll(".seen").forEach(e => e.remove());
   text.split("\n").filter(Boolean).forEach(l => bubble("b user", l));
-  // tin liên tiếp của người dùng gộp chung 1 lượt
   const last = history[history.length-1];
   if(last && last.role === "user") last.text += "\n" + text; else history.push({role:"user", text});
-  busy = true; $("#send").disabled = true; typing(true);
+  if(displaying){ needReply = true; return; }   // bản sao đang gõ dở -> gõ xong mới đọc tiếp
+  scheduleReply();
+}
+function scheduleReply(){
+  gen++;                                         // huỷ câu rep cũ chưa kịp hiện (người dùng vừa nhắn thêm)
+  clearTimeout(debounce);
+  if(mode === "fast") return startTurn("reply");
+  debounce = setTimeout(() => startTurn("reply"), rand(3000, 4500));  // chờ người dùng nhắn xong cả cụm
+}
+$("#inp").addEventListener("input", () => {     // còn đang gõ thì chưa rep
+  if(mode === "sim" && debounce && !displaying){ clearTimeout(debounce); debounce = setTimeout(() => startTurn("reply"), rand(2500, 4000)); }
+});
+
+async function startTurn(kind, idleMin = 0){
+  debounce = null;
+  const my = ++gen, t0 = Date.now(), b = B();
+  // thời gian rep thật của người này (giây), giả lập thì giới hạn 3 phút cho đỡ sốt ruột
+  const L = mode === "fast" || kind === "nudge" ? 0 : clamp(sampleQ(b.reply_s, 8), 1.5, 180) * 1000;
+  let seenTimer = null;
+  if(kind === "reply"){
+    if(mode === "fast") typing(true);
+    else seenTimer = setTimeout(() => { if(my === gen) markSeen(); }, Math.min(L * 0.5, rand(1000, 8000)));
+  }
+  let d;
   try{
-    const d = await api("/api/chat", {history, new_chat: newChat, memo});
-    newChat = false; memo = d.memo || memo;
-    msgs.appendChild(Object.assign(document.createElement("div"), {className:"gap"}));
+    d = await api("/api/chat", {history, new_chat: newChat, memo, kind, allow_seen: allowSeen, idle_min: idleMin});
+    quota();
+  }catch(e){
+    clearTimeout(seenTimer); typing(false);
+    if(my === gen){ bubble("sys e", e.message); }
+    return;
+  }
+  if(my !== gen){ clearTimeout(seenTimer); return; }   // người dùng đã nhắn thêm -> lượt mới lo
+  newChat = false; memo = d.memo || memo;
+  if(mode === "sim" && kind === "reply"){
+    const wait = t0 + L - (d.lines[0] ? typeMs(d.lines[0]) : 0) - Date.now();
+    if(wait > 0) await sleep(wait);
+    if(my !== gen) return;
+    markSeen();
+  }
+  await display(d, kind, my);
+}
+
+async function display(d, kind, my){
+  displaying = true;
+  try{
+    let react = d.react;
+    if(react && reactedLast && d.lines.length) react = null;   // không thả cảm xúc 2 lượt liền
+    if(react){ addReact(react); reactedLast = true; } else reactedLast = false;
+    if(!d.lines.length){
+      typing(false);
+      if(react) history.push({role:"me", text:`[thả cảm xúc ${react} vào tin của bạn]`});
+      return;
+    }
+    if(mode === "sim" && Math.random() < 0.1){                 // gõ rồi xoá, lát sau mới nhắn
+      typing(true); await sleep(rand(1200, 3500)); typing(false); await sleep(rand(1500, 5000));
+    }
+    gap();
+    const b = B();
     for(let i = 0; i < d.lines.length; i++){
-      if(i){ typing(true); await sleep(350 + Math.min(1500, d.lines[i].length * 35)); }
-      typing(false); bubble("b me", d.lines[i]);
+      const line = d.lines[i];
+      typing(true);
+      const between = i && mode === "sim" ? clamp(sampleQ(b.burst_gap_s, 3), 0.4, 12) * 1000 : 0;
+      await sleep(Math.max(typeMs(line), between));
+      typing(false);
+      const el = bubble("b me", line);
+      if(mode === "sim" && !unsentUsed && line.length > 4 && Math.random() < Math.min(0.05, (b.unsent_rate || 0.002) * 15)){
+        unsentUsed = true;                                     // nhắn xong thu hồi rồi gõ lại
+        await sleep(rand(1200, 3000));
+        el.className = "b me unsent"; el.textContent = `${S.name} đã thu hồi một tin nhắn`;
+        typing(true); await sleep(typeMs(line)); typing(false);
+        bubble("b me", line);
+      }
     }
     history.push({role:"me", text: d.lines.join("\n")});
-    S.used_today = (S.used_today || 0) + 1; $("#quota").textContent = `hôm nay ${S.used_today}/~50 lượt`;
-  }catch(e){
-    typing(false); bubble("sys e", e.message);
-    if(history.length && history[history.length-1].role === "user") history.pop();
-  }finally{ busy = false; $("#send").disabled = false; typing(false); $("#inp").focus(); }
+    lastClone = Date.now();
+  }finally{
+    displaying = false; typing(false);
+    if(needReply){ needReply = false; scheduleReply(); }
+    else scheduleNudge();
+  }
 }
+
+/* im lâu thì tự nhắn gợi chuyện (mỗi lần người dùng im chỉ nhắn 1 lần rồi đợi) */
+function scheduleNudge(){
+  clearTimeout(nudgeTimer);
+  if(!autoNudge || nudgedSinceUser || nudgesTotal >= 5 || !history.length) return;
+  const b = B();
+  const p = clamp((b.double_text_rate || 0.03) * 8, 0.3, 0.85);  // người hay nhắn tiếp thì hay gợi chuyện hơn
+  if(Math.random() > p) return;
+  const delay = mode === "fast" ? rand(45, 90) * 1000 : clamp(sampleQ(b.double_text_s, 400) * 0.5, 60, 480) * 1000;
+  nudgeTimer = setTimeout(async () => {
+    if(displaying || debounce || $("#inp").value.trim()) return;   // người dùng đang gõ -> thôi
+    nudgedSinceUser = true; nudgesTotal++;
+    await startTurn("nudge", Math.round((Date.now() - lastClone) / 60000));
+  }, delay);
+}
+
 $("#send").onclick = send;
 $("#inp").addEventListener("keydown", e => { if(e.key === "Enter" && !e.shiftKey){ e.preventDefault(); send(); } });
 function autosize(){ const i = $("#inp"); i.style.height = "42px"; i.style.height = Math.min(140, i.scrollHeight) + "px"; }
 $("#inp").addEventListener("input", autosize);
-function resetChat(){ history = []; newChat = true; memo = ""; msgs.innerHTML = '<div class="empty" id="empty">Nhắn gì đó đi 👋</div>'; }
+function resetChat(){
+  gen++; clearTimeout(debounce); clearTimeout(nudgeTimer); debounce = null;
+  history = []; newChat = true; memo = ""; needReply = false; nudgedSinceUser = false; nudgesTotal = 0;
+  reactedLast = false; unsentUsed = false;
+  msgs.innerHTML = '<div class="empty" id="empty">Nhắn gì đó đi 👋</div>';
+}
 $("#newChat").onclick = () => { resetChat(); $("#inp").focus(); };
 
 poll().then(() => { if(S.notebook_id && S.stats) show("chat"); });

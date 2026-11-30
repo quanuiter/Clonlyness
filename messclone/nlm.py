@@ -23,7 +23,8 @@ def persona_prompt(name, persona_md):
         "(độ dài, viết tắt, viết hoa/thường, dấu câu, cách cười, chửi thề nếu có). KHÔNG trả lời kiểu trợ lý, KHÔNG giải "
         f"thích, KHÔNG trích dẫn, KHÔNG nhắc tới nguồn hay notebook. Chuyện đời {name} chỉ nói cái có trong nguồn, "
         f"không biết thì né theo kiểu {name}.\n"
-        'Luôn trả đúng một dòng JSON, không gì khác: {"lines": ["tin 1", "tin 2"], "memo": "..."} (1-4 tin). '
+        'Luôn trả đúng một dòng JSON, không gì khác: {"lines": ["tin 1", "tin 2"], "react": null, "memo": "..."} '
+        '(1-4 tin; "react" là emoji thả vào tin người kia, hiếm khi dùng). '
         '"memo" là ghi nhớ ngắn (tối đa ~80 chữ) về cuộc chat ĐANG diễn ra, ưu tiên những gì NGƯỜI KIA kể (tên, '
         "thú cưng, nơi ở, chuyện riêng, hẹn hò gì) và những gì đã hứa/hẹn; cập nhật từ memo cũ được gửi kèm, KHÔNG được "
         "làm rơi chi tiết cũ của người kia, chỉ bỏ chuyện vặt.\n"
@@ -130,8 +131,16 @@ class NLM:
     RESET_EVERY = 10     # cứ bấy nhiêu lượt thì xoá hội thoại trên notebook (ngữ cảnh đã tự giữ bằng memo)
     Q_BUDGET = 5000      # byte tối đa cho 1 câu hỏi gửi NotebookLM
 
-    def reply(self, nb_id, name, history, examples, new_chat, memo=""):
-        """history: [{"role": "user"|"me", "text": "..."}] -> (danh sách tin nhắn, memo mới)."""
+
+    REFUSAL_RE = re.compile(r"(xin lỗi|không thể (giúp|hỗ trợ|trả lời|tạo)|tôi là (một )?(AI|trợ lý|mô hình)|"
+                            r"I can'?t|I'?m sorry|I am unable|nội dung (này )?(không phù hợp|nhạy cảm))", re.I)
+
+    def reply(self, nb_id, name, history, examples, new_chat, memo="", kind="reply", behavior=None,
+              allow_seen=False, nudge_examples=(), idle_min=0):
+        """history: [{"role": "user"|"me", "text": "..."}].
+        kind="reply": rep tin cuối của người kia; kind="nudge": người kia im lâu, tự nhắn gợi chuyện.
+        -> {"lines": [...], "react": emoji|None, "memo": str, "refused": bool}"""
+        behavior = behavior or {}
         ctx = []
         for m in history[-self.CTX_TURNS:]:
             ctx.append(("TÔI: " if m["role"] == "me" else "BẠN: ") + " / ".join(
@@ -142,22 +151,46 @@ class NLM:
         if len(history) > self.CTX_TURNS:
             head += "(... các tin cũ hơn đã lược, xem ghi nhớ ...)\n"
         chat_part = "[Chat riêng]\n" + head + "\n".join(ctx)
-        tail = (f'\n\nViết tin nhắn tiếp theo của {name} cho đoạn chat trên cùng. '
-                'Chỉ trả JSON {"lines": [...], "memo": "..."} (memo: giữ mọi chi tiết người kia đã kể).')
+
+        if kind == "nudge":
+            tail = (
+                f"\n\n[Người kia im {idle_min} phút sau tin cuối của {name}, chưa trả lời.] Viết tin {name} nhắn tiếp để "
+                f"gợi chuyện, đúng kiểu {name} thật hay nhắn khi người kia im. Thứ tự ưu tiên: (1) chuyện còn dở trong "
+                "đoạn chat/ghi nhớ: câu hỏi người kia chưa trả lời, kèo đang hẹn, chuyện đang kể dở; (2) chuyện liên quan "
+                f"mà hai người hay nói với nhau (tìm trong nguồn: đoạn chat riêng giữa {name} và người này); (3) chuyện "
+                f"thật của {name} dạo này có trong nguồn. Nhắn cụ thể, có móc nối với nội dung trên. CẤM hỏi chung chung "
+                "kiểu 'đang làm gì đấy', 'sao im thế', 'ngủ chưa', cấm lặp lại ý đã nói, cấm nhảy sang chuyện chẳng liên quan. "
+                'Nếu không có gì tự nhiên để nhắn thì trả "lines": [] (thà im còn hơn sượng). '
+                'Chỉ trả JSON {"lines": [...], "react": null, "memo": "..."}.')
+        else:
+            rate = round(100 * behavior.get("react_rate", 0.05))
+            emo = " ".join(behavior.get("react_emoji") or ["😆", "❤", "👍"])
+            tail = (
+                f"\n\nViết tin nhắn tiếp theo của {name} cho đoạn chat trên cùng. "
+                'Chỉ trả JSON {"lines": [...], "react": null, "memo": "..."} (memo: giữ mọi chi tiết người kia đã kể). '
+                f'"react" là cảm xúc {name} thả vào tin cuối của người kia, hoặc null. {name} thật chỉ thả cảm xúc ở '
+                f"khoảng {rate}% lượt (hay dùng: {emo}). Mặc định null; chỉ thả khi thật sự hợp: người kia khoe, kể chuyện "
+                "buồn cười/buồn, cảm ơn, chốt kèo. Không thả cho có, không thả liên tục. "
+                'Khi tin người kia không cần trả lời bằng chữ (vd "ok", "ngủ đây", "thanks") có thể chỉ thả cảm xúc và để "lines": [].'
+                + (f' Nếu {name} thật sẽ seen rồi để đó không rep thì trả "lines": [] và "react": null.' if allow_seen else
+                   ' Ngoài trường hợp chỉ thả cảm xúc, luôn có ít nhất 1 tin trong "lines".'))
+
+        ex_title = (f"Vài lần {name} thật nhắn tiếp khi người kia im (để bắt kiểu gợi chuyện, đừng chép):"
+                    if kind == "nudge" else
+                    f"Vài lần {name} thật rep trong tình huống na ná (để bắt giọng, đừng chép nếu không hợp):")
+        pool = [fmt_pair(p) for p in (nudge_examples if kind == "nudge" else examples)]
 
         def build(max_ex):
             # NotebookLM từ chối câu hỏi quá dài (~vài nghìn byte) -> nhét ví dụ tới khi chạm ngân sách
             budget = self.Q_BUDGET - len((chat_part + tail).encode("utf-8"))
             exs = []
-            for p in examples[:max_ex]:
-                s = fmt_pair(p)
+            for s in pool[:max_ex]:
                 s = s if len(s) <= 500 else s[:250] + " … " + s[-200:]
                 if len(s.encode("utf-8")) + 2 > budget:
                     break
                 exs.append(s)
                 budget -= len(s.encode("utf-8")) + 2
-            mid = (f"\n\nVài lần {name} thật rep trong tình huống na ná (để bắt giọng, đừng chép nếu không hợp):\n\n"
-                   + "\n\n".join(exs)) if exs else ""
+            mid = f"\n\n{ex_title}\n\n" + "\n\n".join(exs) if exs else ""
             return chat_part[-self.Q_BUDGET:] + mid + tail
 
         async def go():
@@ -183,9 +216,13 @@ class NLM:
         if m:
             try:
                 d = json.loads(m.group(0))
-                lines = [str(l).strip() for l in d.get("lines", []) if str(l).strip()]
-                if lines:
-                    return lines[:6], str(d.get("memo") or memo)[:600]
+                lines = [str(l).strip() for l in d.get("lines") or [] if str(l).strip()]
+                react = d.get("react")
+                react = str(react).strip()[:4] if react and str(react).strip().lower() not in ("null", "none") else None
+                return {"lines": lines[:6], "react": react, "memo": str(d.get("memo") or memo)[:600], "refused": False}
             except (ValueError, AttributeError):
                 pass
-        return [l.strip(" -*\"") for l in text.splitlines() if l.strip(" -*\"")][:6] or ["..."], memo
+        if not text.strip() or self.REFUSAL_RE.search(text):  # bị bộ lọc của Google chặn / trả lời kiểu trợ lý
+            return {"lines": [], "react": None, "memo": memo, "refused": True}
+        lines = [l.strip(" -*\"") for l in text.splitlines() if l.strip(" -*\"")][:6]
+        return {"lines": lines, "react": None, "memo": memo, "refused": False}

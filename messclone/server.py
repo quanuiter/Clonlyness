@@ -11,7 +11,7 @@ FROZEN = getattr(sys, "frozen", False)  # đang chạy bản .exe đóng gói b�
 ROOT = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.environ.get("MESSCLONE_DATA", os.path.join(ROOT, "data"))
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
-PROMPT_V = 4
+PROMPT_V = 5
 TOKEN = secrets.token_hex(16)
 P = lambda *a: os.path.join(DATA, *a)
 
@@ -139,7 +139,7 @@ class App:
                 "notebook_id": self.prof.get("notebook_id"), "uploaded_at": self.prof.get("uploaded_at"),
                 "processed": os.path.exists(self.pp("pairs.jsonl")), "about": self.about_text(),
                 "used_today": self.s.get("usage", {}).get(today, 0), "task": self.task,
-                "persona": self.read("persona.md"), "min_pairs": MIN_PAIRS}
+                "persona": self.read("persona.md"), "min_pairs": MIN_PAIRS, "behavior": self.behavior()}
 
     def select(self, pid):
         if pid not in self.s["profiles"]:
@@ -262,24 +262,49 @@ class App:
                 log("Đã cập nhật")
             self.start("about", fn)
 
-    def chat(self, history, new_chat, memo=""):
+    def behavior(self):
+        try:
+            return json.load(open(self.pp("stats.json"), encoding="utf-8")).get("behavior") or {}
+        except (OSError, ValueError):
+            return {}
+
+    def nudge_retriever(self):
+        key = self.pid + ":nudge"
+        if key not in self._retrievers:
+            path = self.pp("nudges.jsonl")
+            ps = [json.loads(l) for l in open(path, encoding="utf-8")] if os.path.exists(path) else []
+            self._retrievers[key] = Retriever(ps) if ps else None
+        return self._retrievers[key]
+
+    def chat(self, history, new_chat, memo="", kind="reply", allow_seen=False, idle_min=0):
         nb = self.prof.get("notebook_id")
         if not nb:
             raise RuntimeError("Bản sao này chưa up dữ liệu lên NotebookLM (bước 3)")
-        if not history or history[-1]["role"] != "user":
+        if not history or (kind == "reply" and history[-1]["role"] != "user"):
             raise RuntimeError("Tin nhắn trống")
         if self.prof.get("prompt_v") != PROMPT_V:  # bản cũ: cài lại persona
             self.nlm.set_prompt(nb, persona_prompt(self.name, self.read("persona.md")))
             self.prof["prompt_v"] = PROMPT_V
             save_settings(self.s)
         recent = "\n".join(m["text"] for m in history[-6:])
-        r = self.retriever()
-        examples = r.search(recent, k=8) if r else []
-        lines, memo = self.nlm.reply(nb, self.name, history, examples, new_chat, memo)
+        bh = self.behavior()
+        if kind == "nudge":
+            nr = self.nudge_retriever()
+            examples, nudge_ex = [], (nr.search(recent + "\n" + memo, k=6) if nr else [])
+        else:
+            r = self.retriever()
+            examples, nudge_ex = (r.search(recent, k=8) if r else []), []
+        out = self.nlm.reply(nb, self.name, history, examples, new_chat, memo, kind=kind, behavior=bh,
+                             allow_seen=allow_seen, nudge_examples=nudge_ex, idle_min=idle_min)
+        if out.pop("refused") and kind == "reply":
+            # Google chặn nội dung -> lảng đi bằng câu rep cụt quen thuộc của chính người đó, khỏi lộ giọng trợ lý
+            import random
+            fill = [w for w in bh.get("fillers", []) if len(w) <= 6] or ["thôi", "?"]
+            out["lines"] = [random.choice([":))", "thôi bỏ đi :))", random.choice(fill)])]
         today = datetime.date.today().isoformat()
         self.s["usage"] = {today: self.s.get("usage", {}).get(today, 0) + 1}
         save_settings(self.s)
-        return {"lines": lines, "memo": memo}
+        return out
 
 
 def pick_paths(kind):
@@ -352,7 +377,10 @@ def make_handler(app, port):
                 elif route == "/api/about":
                     app.do_about(body.get("text", ""))
                 elif route == "/api/chat":
-                    return self._send(200, app.chat(body["history"], bool(body.get("new_chat")), body.get("memo") or ""))
+                    return self._send(200, app.chat(body["history"], bool(body.get("new_chat")), body.get("memo") or "",
+                                                    kind="nudge" if body.get("kind") == "nudge" else "reply",
+                                                    allow_seen=bool(body.get("allow_seen")),
+                                                    idle_min=int(body.get("idle_min") or 0)))
                 else:
                     return self._send(404, {"error": "not found"})
                 self._send(200, {"ok": True})

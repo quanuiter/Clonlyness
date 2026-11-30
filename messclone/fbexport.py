@@ -217,22 +217,33 @@ def process(paths, out_dir, me=None, log=print):
     thread_no = {tid: n for n, tid in enumerate(sorted(threads))}
     pairs, my_turns, latencies, hours, per_thread = [], [], [], Counter(), {}
     people_pairs, people_dm = Counter(), Counter()  # mỗi người có bao nhiêu lượt "rep người khác" -> clone được ai
+    # ---- hành vi (để giả lập nhịp nhắn tin) ----
+    bh = {"msgs": 0, "unsent": 0, "burst_gaps": [], "lat_dm": [], "other_turns": 0, "reacted_turns": 0,
+          "react_emoji": Counter(), "my_turns_dm": 0, "dbl_gaps": [], "dbl_examples": [], "openers": []}
     for tid, t in threads.items():
         turns = []
         for m in sorted(t["messages"], key=lambda m: m.get("timestamp_ms", 0)):
+            sender = fix(m.get("sender_name", ""))
+            if sender == me:
+                bh["msgs"] += 1
+                if m.get("is_unsent"):
+                    bh["unsent"] += 1
             if m.get("is_unsent"):
                 continue
             txt = msg_text(m)
             if not txt:
                 continue
-            sender = fix(m.get("sender_name", ""))
             anon.alias(sender)
             ts = m["timestamp_ms"]
+            my_reacts = [fix(r.get("reaction", "")) for r in m.get("reactions", []) if fix(r.get("actor", "")) == me]
             if turns and turns[-1]["sender"] == sender and ts - turns[-1]["end"] <= BURST_GAP_MS:
+                if sender == me:
+                    bh["burst_gaps"].append((ts - turns[-1]["end"]) / 1000)
                 turns[-1]["lines"].append(txt)
                 turns[-1]["end"] = ts
+                turns[-1]["reacts"] += my_reacts
             else:
-                turns.append({"sender": sender, "lines": [txt], "start": ts, "end": ts})
+                turns.append({"sender": sender, "lines": [txt], "start": ts, "end": ts, "reacts": my_reacts})
 
         senders = {x["sender"] for x in turns}
         is_group = len(t["participants"]) > 2 or len(senders) > 2
@@ -246,6 +257,33 @@ def process(paths, out_dir, me=None, log=print):
         if len(mine) < 5:
             continue
         per_thread[thread_no[tid]] = {"type": "group" if is_group else "dm", "my_turns": len(mine)}
+
+        fmt = lambda p: ("TÔI" if p["sender"] == me else (anon.alias(p["sender"]) if is_group else "BẠN")) + ": " + \
+            " / ".join(anon.text(l) for l in p["lines"])
+        for i, tr in enumerate(turns):
+            prev = turns[i - 1] if i else None
+            gap = tr["start"] - prev["end"] if prev else None
+            if tr["sender"] != me:
+                if not is_group:
+                    bh["other_turns"] += 1
+                    if tr["reacts"]:
+                        bh["reacted_turns"] += 1
+                        bh["react_emoji"].update(tr["reacts"])
+                continue
+            if prev is None or gap > NEW_TOPIC_GAP_MS:  # mở chuyện sau khi im lâu
+                if not is_group:
+                    bh["openers"].append(" / ".join(anon.text(l) for l in tr["lines"]))
+                continue
+            if is_group:
+                continue
+            bh["my_turns_dm"] += 1
+            if prev["sender"] == me and gap <= MAX_REPLY_GAP_MS:  # nhắn tiếp khi người kia chưa trả lời
+                bh["dbl_gaps"].append(gap / 1000)
+                ctx = [fmt(p) for p in turns[max(0, i - 3):i]]
+                bh["dbl_examples"].append({"context": ctx, "reply": [anon.text(l) for l in tr["lines"]],
+                                           "after_s": round(gap / 1000)})
+            elif prev["sender"] != me and gap <= MAX_REPLY_GAP_MS:
+                bh["lat_dm"].append(gap / 1000)
 
         for i, tr in enumerate(turns):
             if tr["sender"] != me:
@@ -315,7 +353,32 @@ def process(paths, out_dir, me=None, log=print):
                    if n and n != me and n not in ("Facebook user", "Người dùng Facebook") and c >= 100][:40],
     }
 
+    def quant(xs):  # 11 mốc 0%,10%..100%: đủ để bốc ngẫu nhiên theo đúng phân bố
+        xs = sorted(xs)
+        return [round(xs[min(len(xs) - 1, int(k / 10 * len(xs)))], 1) for k in range(11)] if xs else None
+
+    lat = bh["lat_dm"] if len(bh["lat_dm"]) >= 200 else latencies
+    lpt = Counter(min(len(t), 6) for t in my_turns)
+    stats["behavior"] = {
+        "reply_s": quant(lat),
+        "burst_gap_s": quant(bh["burst_gaps"]),
+        "lines_per_turn": {k: round(v / max(1, len(my_turns)), 3) for k, v in sorted(lpt.items())},
+        "unsent_rate": round(bh["unsent"] / max(1, bh["msgs"]), 4),
+        "react_rate": round(bh["reacted_turns"] / max(1, bh["other_turns"]), 4),
+        "react_emoji": [e for e, _ in bh["react_emoji"].most_common(5)],
+        "double_text_rate": round(len(bh["dbl_gaps"]) / max(1, bh["my_turns_dm"]), 4),
+        "double_text_s": quant(bh["dbl_gaps"]),
+        "fillers": [w for w, c in stats["top_one_word_replies"] if not w.startswith("/")][:12],
+    }
     os.makedirs(out_dir, exist_ok=True)
+    rnd = __import__("random").Random(7)
+    ex = [e for e in bh["dbl_examples"] if not all(l.startswith("[") for l in e["reply"])]
+    with open(os.path.join(out_dir, "nudges.jsonl"), "w", encoding="utf-8") as f:
+        for e in rnd.sample(ex, min(3000, len(ex))):
+            f.write(json.dumps(e, ensure_ascii=False) + "\n")
+    op = [o for o in bh["openers"] if not o.startswith("[")]
+    with open(os.path.join(out_dir, "openers.json"), "w", encoding="utf-8") as f:
+        json.dump(rnd.sample(op, min(500, len(op))), f, ensure_ascii=False)
     with open(os.path.join(out_dir, "stats.json"), "w", encoding="utf-8") as f:
         json.dump(stats, f, ensure_ascii=False, indent=1)
     with open(os.path.join(out_dir, "pairs.jsonl"), "w", encoding="utf-8") as f:
