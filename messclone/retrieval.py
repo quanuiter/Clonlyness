@@ -44,9 +44,16 @@ class BM25:
         return out
 
 
+# câu nhắc tới chuyện cũ -> đừng ưu tiên tin mới, để bản sao móc được kỷ niệm đúng thời điểm
+PAST_RE = re.compile(r"\b(hồi (đó|xưa|trước|ấy|cấp|lớp|nhỏ|năm|còn)|năm (ngoái|trước|kia)|ngày xưa|lâu (rồi|lắm)|dạo trước|"
+                     r"(19|20)\d\d|lớp \d+|cấp [123]|nhớ (không|ko|k|hồi|lúc)|kỷ niệm|xưa)\b", re.I)
+YEAR = 365 * 864e5
+
+
 def fmt_pair(p, n=3):
-    head = f"[{p['group']}]\n" if p.get("group") else ""
-    return head + "\n".join(p["context"][-n:]) + "\n=> TÔI:\n" + "\n".join(p["reply"])
+    when = time.strftime("tháng %m/%Y", time.localtime(p["ts"] / 1000)) if p.get("ts") else ""
+    head = " ".join(x for x in (f"[{when}]" if when else "", f"[{p['group']}]" if p.get("group") else "") if x)
+    return (head + "\n" if head else "") + "\n".join(p["context"][-n:]) + "\n=> TÔI:\n" + "\n".join(p["reply"])
 
 
 class Retriever:
@@ -59,23 +66,33 @@ class Retriever:
         self.bm25 = BM25(docs)
 
     def search(self, text, k=8):
+        """Ví dụ giống tình huống nhất. Người thật vừa nói kiểu bây giờ vừa nhắc chuyện cũ, nên:
+        - ưu tiên nhẹ tin gần đây (giọng đổi theo năm), nhưng vẫn chừa chỗ cho tin cũ đúng ý nhất;
+        - câu đang nhắc chuyện cũ ("hồi cấp 3", "năm ngoái", "2022"...) thì bỏ hẳn ưu tiên tin mới."""
         q = tok(text)
         if not q:
             return []
-        sc = self.bm25.scores(q)
-        now = time.time() * 1000
+        rel = self.bm25.scores(q)
         for i, p in enumerate(self.pairs):
             if p.get("reply_after_s", 0) <= 900:
-                sc[i] *= 1.2  # rep nhanh -> chắc chắn là đang trả lời đoạn ngay trên
-            if p.get("ts"):  # giọng và chuyện đời thay đổi theo năm -> ưu tiên tin gần đây (tin 1 năm trước còn ~x1.3, 5 năm ~x1)
-                sc[i] *= 1 + 0.6 * math.exp(-(now - p["ts"]) / (365 * 864e5 * 1.5))
+                rel[i] *= 1.2  # rep nhanh -> chắc chắn là đang trả lời đoạn ngay trên
+        past = bool(PAST_RE.search(text))
+        now = time.time() * 1000
+        fresh = [r * (1 if past or not p.get("ts") else 1 + 0.35 * math.exp(-(now - p["ts"]) / (2 * YEAR)))
+                 for r, p in zip(rel, self.pairs)]
         out, seen = [], set()
-        for i in sorted(range(len(sc)), key=lambda i: -sc[i]):
-            key = " / ".join(self.pairs[i]["reply"])
-            if sc[i] <= 0 or key in seen:
-                continue
-            seen.add(key)
-            out.append(self.pairs[i])
-            if len(out) >= k:
-                break
+
+        def take(scores, limit):
+            for i in sorted(range(len(scores)), key=lambda i: -scores[i]):
+                if len(out) >= limit:
+                    return
+                key = " / ".join(self.pairs[i]["reply"])
+                if scores[i] <= 0 or key in seen:
+                    continue
+                seen.add(key)
+                out.append(self.pairs[i])
+
+        take(fresh, max(1, k - 2))  # phần lớn: đúng ý + hơi ưu tiên gần đây
+        take(rel, k)                # 2 chỗ cuối: đúng ý nhất, cũ mới gì cũng được
+        out.sort(key=lambda p: p.get("ts") or 0)  # xếp theo thời gian cho model thấy giọng đổi dần
         return out

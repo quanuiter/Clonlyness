@@ -88,7 +88,7 @@ Có tin nhắn mới: tải lại từ Facebook, làm lại bước 1 và 3.
 
 Mỗi lượt gửi nguyên văn 15 tin gần nhất, cộng một **ghi nhớ** ngắn do chính model cập nhật dần (người kia tên gì, đã kể gì, hẹn gì). Nhờ vậy chat dài vẫn nhớ chuyện đầu. Cứ 10 lượt app xoá hội thoại trên notebook cho gọn; bấm *Chat mới* là xoá cả ghi nhớ.
 
-**Theo thời gian:** file nguồn có mốc `--- tháng MM/YYYY ---` và mỗi câu hỏi kèm ngày hôm nay, để bản sao biết chuyện nào là "dạo này", chuyện nào đã cũ. Khi chọn ví dụ để bắt giọng, tin gần đây được ưu tiên hơn (giọng nhắn tin đổi theo năm).
+**Theo thời gian:** file nguồn có mốc `--- tháng MM/YYYY ---` và mỗi câu hỏi kèm ngày hôm nay, để bản sao biết chuyện nào là "dạo này", chuyện nào đã cũ. Khi chọn ví dụ để bắt giọng, tin gần đây được ưu tiên nhẹ (giọng nhắn tin đổi theo năm) nhưng luôn chừa chỗ cho tin cũ đúng ý; câu nhắc chuyện cũ ("hồi cấp 3", "năm 2021"...) thì bỏ ưu tiên tin mới. Mỗi ví dụ ghi tháng, để bản sao nhắc kỷ niệm đúng là chuyện đã qua.
 
 ## Phát hành bản exe (cho người duy trì repo)
 

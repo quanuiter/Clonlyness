@@ -152,8 +152,10 @@ class NLM:
             head += "(... các tin cũ hơn đã lược, xem ghi nhớ ...)\n"
         import time as _t
         today = _t.strftime("%d/%m/%Y")
-        chat_part = (f"[Chat riêng] [Hôm nay {today}. Mốc '--- tháng MM/YYYY ---' trong nguồn cho biết thời gian: "
-                     f"chuyện 'dạo này' của {name} lấy từ các tháng gần nhất, chuyện cũ thì nói như chuyện đã qua.]\n"
+        chat_part = (f"[Chat riêng] [Hôm nay {today}. Nguồn có cả chuyện cũ lẫn mới, mốc '--- tháng MM/YYYY ---' cho biết lúc nào. "
+                     f"Hỏi chuyện hiện tại thì dựa vào mấy tháng gần nhất; nhắc chuyện cũ thì vẫn nói được, kể cả tự nhắc lại "
+                     f"kỷ niệm khi hợp, nhưng đúng là chuyện đã qua (hồi đó, năm ngoái...), đừng nói như đang xảy ra. "
+                     f"Giọng gần đây của {name} quan trọng hơn giọng nhiều năm trước.]\n"
                      + head + "\n".join(ctx))
 
         if kind == "nudge":
