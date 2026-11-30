@@ -11,9 +11,19 @@ FROZEN = getattr(sys, "frozen", False)  # đang chạy bản .exe đóng gói b�
 ROOT = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.environ.get("MESSCLONE_DATA", os.path.join(ROOT, "data"))
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
-PROMPT_V = 7
+PROMPT_V = 8
 TOKEN = secrets.token_hex(16)
 P = lambda *a: os.path.join(DATA, *a)
+
+
+def friendly_error(e):
+    """Lỗi hay gặp -> câu dễ hiểu (thay vì nguyên văn tiếng Anh của thư viện)."""
+    msg = str(e) or type(e).__name__
+    if "AuthError" in type(e).__name__ or "Authentication expired" in msg or "signed-out" in msg:
+        return "Phiên đăng nhập Google đã hết hạn. Vào Thiết lập, bước 2, bấm Đăng nhập (hoặc Đổi tài khoản) rồi thử lại."
+    if "RateLimit" in type(e).__name__ or "429" in msg:
+        return "Hết lượt chat NotebookLM hôm nay (tài khoản free khoảng 50 lượt/ngày). Mai thử lại nhé."
+    return msg
 
 
 def load_settings():
@@ -110,7 +120,7 @@ class App:
                 fn(log)
             except Exception as e:
                 traceback.print_exc()
-                self.task["error"] = str(e) or type(e).__name__
+                self.task["error"] = friendly_error(e)
             finally:
                 self.task["running"] = False
         threading.Thread(target=run, daemon=True).start()
@@ -142,7 +152,7 @@ class App:
                 "processed": os.path.exists(self.pp("pairs.jsonl")), "about": self.about_text(),
                 "used_today": self.s.get("usage", {}).get(today, 0), "task": self.task,
                 "persona": self.read("persona.md"), "min_pairs": MIN_PAIRS, "behavior": self.behavior(),
-                "hoso": self.read("hoso.md"), "hoso_q": self.hoso_cost()}
+                "hoso": self.read("hoso.md"), "hoso_q": self.hoso_cost(), "hoso_meta": self.hoso_meta()}
 
     def avatar_ver(self, pid):
         path = self.pp("avatar.jpg", pid=pid)
@@ -268,11 +278,8 @@ class App:
         log("Đang dựng file nguồn...")
         about = self.about_text() + "\n\n" + self.read("persona.md")
         files = sources.build(self.pp("pairs.jsonl"), self.pp("sources"), about, self.name)
-        if os.path.exists(self.pp("hoso.md")):  # hồ sơ theo thời gian (nếu đã tạo) luôn đi kèm
-            dst = self.pp("sources", "01_ho_so.md")
-            with open(dst, "w", encoding="utf-8") as f:
-                f.write(self.read("hoso.md"))
-            files.append(dst)
+        if os.path.exists(self.pp("hoso.md")):  # hồ sơ theo thời gian (nếu đã tạo) luôn đi kèm, tách theo giai đoạn
+            files += self._hoso_files(self.pid, self.read("hoso.md"))
         log(f"{len(files)} file, {sum(os.path.getsize(f) for f in files) / 1e6:.1f}MB. Đang up lên NotebookLM...")
         prompt = self.prompt()
         title = "MessClone" if self.pid == "self" else f"MessClone {self.pid}"
@@ -320,45 +327,79 @@ class App:
 
     def hoso_cost(self):
         tl = self._stats().get("timeline")
-        return {lv: len(hoso.periods(tl, level=lv)) + 1 for lv in hoso.LEVELS} if tl else {}
+        if not tl:
+            return 0
+        return len(hoso.periods(tl)) + 1 + (1 if self.pid == "self" else 0)
 
-    def do_hoso(self, level="vua"):
-        """Tạo hồ sơ theo thời gian cho bản sao đang mở: số liệu trên máy + NotebookLM viết diễn biến từng giai đoạn."""
+    def hoso_meta(self):
+        try:
+            return json.load(open(self.pp("hoso_meta.json"), encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def do_hoso(self):
+        """Hồ sơ theo thời gian cho bản sao đang mở (luôn mức chi tiết):
+        số liệu trên máy -> NotebookLM viết từng giai đoạn -> tự kiểm chứng câu trích/ngày trên máy -> tách file theo giai đoạn."""
         nb = self.prof.get("notebook_id")
         if not nb:
             raise RuntimeError("Tạo bản sao (bước 3) trước đã")
         st_all = self._stats()
         tl = st_all.get("timeline")
-        if tl:  # biệt danh: đổi tên thật sang tên gọi cho hồ sơ dễ đọc
-            fn_ = persona.first_name
-            tl = dict(tl, _nicknames=[dict(n, setter=fn_(n["setter"]), target=fn_(n["target"])) for n in st_all.get("nicknames", [])])
         if not tl:
             raise RuntimeError("Dữ liệu cũ chưa có mốc thời gian: làm lại bước 1 (Xử lý tin nhắn) rồi Cập nhật bản sao")
+        fn_ = persona.first_name  # biệt danh: tên thật -> tên gọi cho dễ đọc
+        tl = dict(tl, _nicknames=[dict(n, setter=fn_(n["setter"]), target=fn_(n["target"])) for n in st_all.get("nicknames", [])])
         pid, name = self.pid, self.name
-        partner = None if pid == "self" else persona.first_name(self.s.get("owner"))
-        ps = hoso.periods(tl, level=level)
-        qs = hoso.questions(name, partner, ps, level)
+        partner = None if pid == "self" else fn_(self.s.get("owner"))
+        ps = hoso.periods(tl)
+        qs = hoso.questions(name, partner, ps)
         restore = self.prompt()
 
         def fn(log):
+            log("Đang dựng lại tin nhắn có ngày để kiểm chứng...")
+            lines = hoso.dated_lines(self.pp("pairs.jsonl", pid=pid))
+            temp = []
+            if partner is None:  # clone chính mình: nhật ký từng giai đoạn, up tạm để viết
+                log("Đang dựng nhật ký từng giai đoạn...")
+                temp = hoso.build_digests(lines, ps, self.pp("tmp_digest", pid=pid), name)
             log(f"Chia thành {len(ps)} giai đoạn, hỏi NotebookLM {len(qs)} câu")
-            answers = self.nlm.ask_neutral(nb, qs, restore, log)
+            try:
+                answers = self.nlm.ask_neutral(nb, qs, restore, log, temp_files=temp)
+            finally:
+                import shutil
+                shutil.rmtree(self.pp("tmp_digest", pid=pid), ignore_errors=True)
             today = datetime.date.today().isoformat()
             self.s["usage"] = {today: self.s.get("usage", {}).get(today, 0) + len(qs)}
-            doc = hoso.compose(name, partner, tl, ps, answers)
+            log("Đang kiểm chứng câu trích và ngày với tin gốc...")
+            doc, facts, now, stats = hoso.compose(name, partner, tl, ps, answers, hoso.Verifier(lines), lines)
+            meta = {"created": datetime.datetime.now().isoformat(timespec="seconds"), "verify": stats, "facts": facts, "now": now}
+            with open(self.pp("hoso_meta.json", pid=pid), "w", encoding="utf-8") as f:
+                json.dump(meta, f, ensure_ascii=False, indent=1)
             self._save_hoso(pid, nb, doc, log)
-            log("Xong hồ sơ")
+            log("Xong hồ sơ: " + ", ".join(f"{k} {v}" for k, v in stats.items()))
         self.start("hoso", fn)
+
+    def _hoso_files(self, pid, text):
+        """Ghi hồ sơ tách theo giai đoạn vào thư mục nguồn -> danh sách file để up."""
+        d = self.pp("sources", pid=pid)
+        os.makedirs(d, exist_ok=True)
+        for old in os.listdir(d):
+            if old.startswith(hoso.HOSO_PREFIX):
+                os.remove(os.path.join(d, old))
+        paths = []
+        for fname, content in hoso.split_files(text):
+            path = os.path.join(d, fname)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(content)
+            paths.append(path)
+        return paths
 
     def _save_hoso(self, pid, nb, text, log):
         with open(self.pp("hoso.md", pid=pid), "w", encoding="utf-8") as f:
             f.write(text)
-        os.makedirs(self.pp("sources", pid=pid), exist_ok=True)
-        path = self.pp("sources", "01_ho_so.md", pid=pid)
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(text)
-        log("Đang up hồ sơ lên notebook...")
-        self.nlm.update_about(nb, path)
+        paths = self._hoso_files(pid, text)
+        log(f"Đang up hồ sơ ({len(paths)} file) lên notebook...")
+        self.nlm.replace_group(nb, hoso.HOSO_PREFIX, paths, log)
         save_settings(self.s)
 
     def save_hoso(self, text):
@@ -400,7 +441,8 @@ class App:
             r = self.retriever()
             examples, nudge_ex = (r.search(recent, k=8) if r else []), []
         out = self.nlm.reply(nb, self.name, history, examples, new_chat, memo, kind=kind, behavior=bh,
-                             allow_seen=allow_seen, nudge_examples=nudge_ex, idle_min=idle_min)
+                             allow_seen=allow_seen, nudge_examples=nudge_ex, idle_min=idle_min,
+                             now=self.hoso_meta().get("now", ""))
         if out.pop("refused") and kind == "reply":
             # Google chặn nội dung -> lảng đi bằng câu rep cụt quen thuộc của chính người đó, khỏi lộ giọng trợ lý
             import random
@@ -510,7 +552,7 @@ def make_handler(app, port):
                 elif route == "/api/select":
                     app.select(body["pid"])
                 elif route == "/api/hoso":
-                    app.do_hoso(body.get("level") or "vua")
+                    app.do_hoso()
                 elif route == "/api/hoso_save":
                     app.save_hoso(body.get("text", ""))
                 elif route == "/api/avatar":
@@ -530,11 +572,7 @@ def make_handler(app, port):
                     return self._send(404, {"error": "not found"})
                 self._send(200, {"ok": True})
             except Exception as e:
-                msg = str(e) or type(e).__name__
-                if "RateLimit" in type(e).__name__ or "429" in msg:
-                    msg = "Hết lượt chat NotebookLM hôm nay (tài khoản free ~50 lượt/ngày). Mai quay lại nhé."
-                elif "Auth" in type(e).__name__:
-                    msg = "Cookie hết hạn, vào tab Cài đặt bấm Đăng nhập lại."
+                msg = friendly_error(e)
                 self._send(400, {"error": msg})
     return H
 

@@ -408,10 +408,17 @@ dialog input[type=checkbox]{width:18px;height:18px;margin-top:2px;flex:none;acce
         <div class="extra" id="s6">
           <h3 id="hosoTitle">Hồ sơ theo thời gian</h3>
           <p id="hosoDesc">Tổng hợp diễn biến qua từng giai đoạn để bản sao biết chuyện nào đã xảy ra lúc nào.</p>
-          <div class="row"><select id="hosoLevel" aria-label="Mức chi tiết"><option value="vua">Vừa</option><option value="chitiet">Chi tiết</option></select><button class="btn primary" id="doHoso" type="button">Tạo hồ sơ</button><span id="hosoCost" style="color:var(--ink-2);font-size:13.5px"></span></div>
+          <div class="row"><button class="btn primary" id="doHoso" type="button">Tạo hồ sơ</button><span id="hosoCost" style="color:var(--ink-2);font-size:13.5px"></span></div>
           <div class="prog" id="prog6"><div class="top"><span id="prog6t">Đang viết hồ sơ</span><span id="prog6p"></span></div>
             <div class="bar" id="bar6"><i></i></div><details><summary>Chi tiết</summary><div class="log" id="log6"></div></details></div>
           <span class="err" id="err6"></span>
+          <div class="note ok" id="hosoVerify" style="display:none"></div>
+          <div id="factsBox" style="display:none;margin-top:12px">
+            <b style="font-size:14px">Gợi ý thông tin cá nhân (đã kiểm chứng, chưa lưu)</b>
+            <p style="color:var(--ink-2);font-size:13.5px;margin:4px 0 8px">Lấy từ chính tin nhắn của bạn. Xem lại, xoá dòng không muốn, rồi chèn vào mục Về bạn và bấm Lưu.</p>
+            <textarea id="facts" aria-label="Gợi ý thông tin cá nhân" style="min-height:140px"></textarea>
+            <div class="row"><button class="btn" id="factsToAbout" type="button">Chèn vào Về bạn</button></div>
+          </div>
           <div id="hosoBox" style="display:none;margin-top:12px">
             <textarea id="hoso" aria-label="Hồ sơ theo thời gian" style="min-height:280px"></textarea>
             <div class="row"><button class="btn" id="saveHoso" type="button">Lưu chỉnh sửa</button><span id="s6info" style="color:#7EDC97;font-size:14px"></span></div>
@@ -586,12 +593,21 @@ $("#saveAbout").onclick = async () => {
 };
 $("#about").oninput = () => $("#about").dataset.touched = 1;
 $("#hoso").oninput = () => $("#hoso").dataset.touched = 1;
-$("#hosoLevel").onchange = () => render();
+$("#facts").oninput = () => $("#facts").dataset.touched = 1;
+$("#factsToAbout").onclick = () => {
+  const f = $("#facts").value.trim(); if(!f) return;
+  $("#about").value = $("#about").value.trimEnd() + "
+
+## Từ tin nhắn (đã kiểm chứng)
+" + f + "
+";
+  $("#about").dataset.touched = 1; $("#about").focus();
+  $("#s4info").textContent = "Đã chèn, nhớ bấm Lưu";
+};
 $("#doHoso").onclick = () => {
   if(S.hoso && !confirm("Tạo lại sẽ thay hồ sơ hiện tại (kể cả chỗ bạn đã sửa). Tiếp tục?")) return;
-  const lv = $("#hosoLevel").value, cost = (S.hoso_q || {})[lv];
-  if(!confirm(`Tạo hồ sơ sẽ hỏi NotebookLM khoảng ${cost} câu (tính vào ~50 lượt mỗi ngày). Tiếp tục?`)) return;
-  $("#hoso").dataset.touched = ""; run("/api/hoso", {level: lv}, "#err6");
+  if(!confirm(`Tạo hồ sơ sẽ hỏi NotebookLM khoảng ${S.hoso_q} câu (tính vào ~50 lượt mỗi ngày). Tiếp tục?`)) return;
+  $("#hoso").dataset.touched = ""; $("#facts").dataset.touched = ""; run("/api/hoso", {}, "#err6");
 };
 $("#saveHoso").onclick = async () => {
   $("#s6info").textContent = "";
@@ -606,9 +622,13 @@ const autoStep = () => !S.processed ? 1 : !S.account ? 2 : 3;
 function progress(t){
   const log = t.log, last = log[log.length - 1] || "";
   if(t.name === "hoso" || t.name === "hoso_save"){
-    const m = last.match(/phần (\d+)\/(\d+)/);
-    if(/up hồ sơ/.test(last)) return [95, "Đang up hồ sơ lên notebook"];
-    return m ? [5 + 85 * (m[1] - 1) / m[2], `Đang viết phần ${m[1]} trên ${m[2]}`] : [null, last || "Đang chuẩn bị"];
+    let m;
+    if((m = last.match(/nhật ký tạm (\d+)\/(\d+)/))) return [2 + 8 * (m[1] - 1) / m[2], `Đang up nhật ký tạm ${m[1]} trên ${m[2]}`];
+    if((m = last.match(/phần (\d+)\/(\d+)/))) return [10 + 78 * (m[1] - 1) / m[2], `Đang viết phần ${m[1]} trên ${m[2]}`];
+    if(/kiểm chứng/.test(last)) return [90, "Đang kiểm chứng câu trích và ngày với tin gốc"];
+    if((m = last.match(/up hồ sơ (\d+)\/(\d+)/))) return [92 + 7 * m[1] / m[2], `Đang up hồ sơ ${m[1]} trên ${m[2]}`];
+    if(/^Xong/.test(last)) return [100, "Xong"];
+    return [null, last || "Đang chuẩn bị"];
   }
   const find = re => { for(let i = log.length - 1; i >= 0; i--){ const m = log[i].match(re); if(m) return m; } return null; };
   if(t.name === "process" || (t.name === "clone" && !find(/Đang up/))){
@@ -788,13 +808,19 @@ function render(){
     ? "Bạn qua từng giai đoạn: học/làm gì, bận gì, chơi với nhóm nào. Bản sao dựa vào đây để biết chuyện nào đã xảy ra lúc nào."
     : `Hai người quen từ khi nào, giai đoạn nào thân, chuyện gì đã xảy ra, câu đùa riêng. Bản sao ${S.name} dựa vào đây để nhắc chuyện cũ cho đúng.`;
   $("#doHoso").textContent = S.hoso ? "Tạo lại hồ sơ" : "Tạo hồ sơ";
-  const lv = $("#hosoLevel").value, cost = (S.hoso_q || {})[lv];
+  const cost = S.hoso_q || 0, meta = S.hoso_meta || {};
   $("#doHoso").disabled = busy || !S.notebook_id || !cost;
-  $("#hosoLevel").disabled = busy || !cost;
   $("#hosoCost").textContent = !S.notebook_id ? "Tạo bản sao trước đã"
     : !cost ? "Làm lại bước 1 rồi Cập nhật bản sao để có mốc thời gian"
-    : lv === "chitiet" ? `${cost - 1} giai đoạn, kể theo từng tháng, tốn khoảng ${cost} lượt chat`
-    : `${cost - 1} giai đoạn, tốn khoảng ${cost} lượt chat`;
+    : `Kể theo từng tháng, tự kiểm chứng; tốn khoảng ${cost} lượt chat`;
+  const v = meta.verify || {};
+  const kept = v["giữ: đã kiểm chứng"] || 0, dropped = Object.entries(v).filter(([k]) => k.startsWith("bỏ")).reduce((a, [, n]) => a + n, 0);
+  $("#hosoVerify").style.display = S.hoso && meta.created ? "" : "none";
+  $("#hosoVerify").innerHTML = `${icon("check")}<span>Tạo lúc ${esc(new Date(meta.created || 0).toLocaleString("vi-VN"))}. `
+    + `Giữ ${kept} chuyện có câu trích khớp tin gốc${v["sửa ngày"] ? `, sửa ${v["sửa ngày"]} ngày ghi lệch` : ""}`
+    + `${dropped ? `, bỏ ${dropped} chuyện không kiểm chứng được` : ""}.</span>`;
+  $("#factsBox").style.display = selfOn && meta.facts ? "" : "none";
+  if(document.activeElement !== $("#facts") && !$("#facts").dataset.touched) $("#facts").value = meta.facts || "";
   $("#hosoBox").style.display = S.hoso ? "" : "none";
   if(document.activeElement !== $("#hoso") && !$("#hoso").dataset.touched) $("#hoso").value = S.hoso || "";
   $("#saveHoso").disabled = busy;

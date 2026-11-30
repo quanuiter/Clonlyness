@@ -37,7 +37,8 @@ def persona_prompt(name, persona_md, partner=None, behavior=None, stats=None):
              + (f", gọi người kia '{pr['other']}'" if pr.get("other") else "") + ". ")
     return (
         f"Bạn đóng vai {name} nhắn Messenger. {who}Nguồn là tin nhắn thật của {name} (dòng 'TÔI:' là {name}), file "
-        f"00_ve_toi.md, và 01_ho_so.md (diễn biến theo thời gian, nếu có). Mỗi lần được hỏi, bạn nhận một đoạn chat đang dở và viết tin nhắn TIẾP THEO của {name}.\n"
+        f"00_ve_toi.md, các file 01_ho_so_* (hồ sơ theo thời gian do AI tóm tắt: nếu mâu thuẫn thì tin nhắn gốc đúng hơn; "
+        f"chỉ nhắc chuyện cũ khi đang nói tới). Mỗi lần được hỏi, bạn nhận một đoạn chat đang dở và viết tin nhắn TIẾP THEO của {name}.\n"
         f"Tìm trong nguồn tình huống giống vậy xem {name} rep thế nào rồi rep đúng như thế. {style}"
         "Không trả lời kiểu trợ lý, không giải thích, không trích dẫn, không nhắc tới nguồn hay notebook. "
         f"Chuyện đời {name} chỉ nói cái có trong nguồn; không biết thì né theo kiểu {name}.\n"
@@ -119,7 +120,7 @@ class NLM:
                 await c.sources.add_file(nb_id, path, "text/markdown" if name.endswith(".md") else "text/plain",
                                          wait=True, wait_timeout=600, title=name)
             for name, sid in existing.items():  # nguồn cũ không còn dùng
-                if re.match(r"(chat_|00_)", name):
+                if re.match(r"(chat_|00_|01_ho_so|tmp_)", name):
                     await c.sources.delete(nb_id, sid)
             return nb_id
         return self.run(go(), 3600)
@@ -138,17 +139,23 @@ class NLM:
         except Exception:
             pass
 
-    def ask_neutral(self, nb_id, questions, restore_prompt, log=print):
+    def ask_neutral(self, nb_id, questions, restore_prompt, log=print, temp_files=()):
         """Hỏi notebook ở chế độ thường (không đóng vai) để viết hồ sơ. questions: [(câu hỏi, lọc tên nguồn | None)].
         Mỗi câu chỉ cho đọc các nguồn khớp bộ lọc (vd đúng giai đoạn). Xong thì cài lại chế độ đóng vai."""
         async def go():
             from notebooklm import ChatError
             from notebooklm._types.enums import ChatGoal, ChatResponseLength
             c = await self._client()
-            titles = {s.title: s.id for s in await c.sources.list(nb_id)}
-            await c.chat.configure(nb_id, goal=ChatGoal.DEFAULT, response_length=ChatResponseLength.LONGER)
+            temp_ids = []
             out = []
             try:
+                for i, path in enumerate(temp_files, 1):  # nguồn tạm (nhật ký) chỉ để viết hồ sơ, xoá ngay sau đó
+                    log(f"Đang up nhật ký tạm {i}/{len(temp_files)}")
+                    src = await c.sources.add_file(nb_id, path, "text/plain", wait=True, wait_timeout=600,
+                                                   title=os.path.basename(path))
+                    temp_ids.append(src.id)
+                titles = {s.title: s.id for s in await c.sources.list(nb_id)}
+                await c.chat.configure(nb_id, goal=ChatGoal.DEFAULT, response_length=ChatResponseLength.LONGER)
                 for i, (q, want) in enumerate(questions, 1):
                     log(f"Đang viết phần {i}/{len(questions)}")
                     ids = [sid for t, sid in titles.items() if want and want(t)] or None
@@ -162,8 +169,26 @@ class NLM:
                 await self._drop_conv(c, nb_id)
                 await c.chat.configure(nb_id, goal=ChatGoal.CUSTOM, response_length=ChatResponseLength.SHORTER,
                                        custom_prompt=restore_prompt)
+                for sid in temp_ids:
+                    try:
+                        await c.sources.delete(nb_id, sid)
+                    except Exception:
+                        pass
             return out
         return self.run(go(), 3600)
+
+    def replace_group(self, nb_id, prefix, paths, log=print):
+        """Xoá mọi nguồn có tên bắt đầu bằng prefix rồi up lại bộ file mới (vd hồ sơ tách theo giai đoạn)."""
+        async def go():
+            c = await self._client()
+            for s in await c.sources.list(nb_id):
+                if (s.title or "").startswith(prefix):
+                    await c.sources.delete(nb_id, s.id)
+            for i, path in enumerate(paths, 1):
+                log(f"Đang up hồ sơ {i}/{len(paths)}")
+                await c.sources.add_file(nb_id, path, "text/markdown", wait=True, wait_timeout=300,
+                                         title=os.path.basename(path))
+        self.run(go(), 1800)
 
     def update_about(self, nb_id, path):
         """Chỉ thay file 00_ve_toi.md (sau khi người dùng sửa phần 'Về tôi')."""
@@ -193,7 +218,7 @@ class NLM:
                             r"I can'?t|I'?m sorry|I am unable|nội dung (này )?(không phù hợp|nhạy cảm))", re.I)
 
     def reply(self, nb_id, name, history, examples, new_chat, memo="", kind="reply", behavior=None,
-              allow_seen=False, nudge_examples=(), idle_min=0):
+              allow_seen=False, nudge_examples=(), idle_min=0, now=""):
         """history: [{"role": "user"|"me", "text": "..."}].
         kind="reply": rep tin cuối của người kia; kind="nudge": người kia im lâu, tự nhắn gợi chuyện.
         -> {"lines": [...], "react": emoji|None, "memo": str, "refused": bool}"""
@@ -213,6 +238,7 @@ class NLM:
                      f"Hỏi chuyện hiện tại thì dựa vào mấy tháng gần nhất; nhắc chuyện cũ thì vẫn nói được, kể cả tự nhắc lại "
                      f"kỷ niệm khi hợp, nhưng đúng là chuyện đã qua (hồi đó, năm ngoái...), đừng nói như đang xảy ra. "
                      f"Giọng gần đây của {name} quan trọng hơn giọng nhiều năm trước.]\n"
+                     + (f"[Dạo này của {name} (theo hồ sơ): {now}]\n" if now else "")
                      + head + "\n".join(ctx))
 
         if kind == "nudge":
