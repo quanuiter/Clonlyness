@@ -79,6 +79,8 @@ dialog label{display:flex;gap:8px;align-items:flex-start;margin:12px 0;font-size
 .typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
 @keyframes blink{0%,60%,100%{opacity:.3}30%{opacity:1}}
 @keyframes pop{from{transform:scale(.96);opacity:0}to{transform:none;opacity:1}}
+.typing.user-typing{align-self:flex-end;background:linear-gradient(135deg,var(--accent),var(--accent-2))}
+.typing.user-typing i{background:#fff}
 .seen{align-self:flex-end;font-size:11.5px;color:var(--muted);margin:2px 4px 0}
 .b{position:relative}
 .b.has-react{margin-bottom:12px}
@@ -96,7 +98,7 @@ dialog label{display:flex;gap:8px;align-items:flex-start;margin:12px 0;font-size
 .composer button{border:0;background:var(--accent);color:#fff;border-radius:50%;width:42px;height:42px;cursor:pointer;flex:none;font-size:18px}
 .composer button:disabled{opacity:.5}
 .empty{margin:auto;text-align:center;color:var(--muted)}
-@media (max-width:600px){.b{max-width:85%} header{padding:10px 16px} nav button{padding:8px 10px}}
+@media (max-width:600px){.b{max-width:85%} header{padding:10px 16px} nav button{padding:8px 10px} #quota{display:none} .chat-head{padding:10px 12px;gap:8px}}
 </style>
 </head>
 <body>
@@ -167,7 +169,7 @@ dialog label{display:flex;gap:8px;align-items:flex-start;margin:12px 0;font-size
       <details class="opts"><summary class="btn" title="Tuỳ chọn">⚙</summary><div class="optbox">
         <label><input type="checkbox" id="optNudge"> Im lâu thì tự nhắn gợi chuyện</label>
         <label><input type="checkbox" id="optSeen"> Cho phép seen rồi không rep</label>
-        <small>🎭 Giả lập: chờ bạn nhắn xong, rep theo thời gian thật của người đó (tối đa 3 phút), có "Đã xem", gõ rồi xoá, thu hồi tin.<br>⚡ Nhanh: rep ngay.</small>
+        <small>🎭 Giả lập: chờ bạn nhắn xong, rep theo thời gian thật của người đó (tối đa 3 phút), có "Đã xem", gõ rồi xoá, thu hồi tin.<br>⚡ Nhanh: bạn ngừng nhập 2 giây là rep ngay.</small>
       </div></details>
       <button class="btn" id="newChat">Chat mới</button></div>
   </div>
@@ -355,7 +357,7 @@ function bubble(cls, text){
 }
 function gap(){ msgs.appendChild(Object.assign(document.createElement("div"), {className:"gap"})); }
 function typing(on){
-  let t = $(".typing");
+  let t = $(".typing:not(.user-typing)");
   if(on && !t){ t = document.createElement("div"); t.className = "typing"; t.innerHTML = "<i></i><i></i><i></i>"; msgs.appendChild(t); msgs.scrollTop = 1e9; }
   if(!on && t) t.remove();
 }
@@ -381,6 +383,7 @@ function send(){
   if(!text) return;
   if(!S || !S.notebook_id){ bubble("sys e", "Làm xong các bước ở tab Thiết lập trước đã"); return; }
   $("#inp").value = ""; autosize();
+  userTyping(false); clearTimeout(userTypingTimer);
   clearTimeout(nudgeTimer); nudgedSinceUser = false;
   if(history.length && history[history.length-1].role === "me") gap();
   document.querySelectorAll(".seen").forEach(e => e.remove());
@@ -390,14 +393,26 @@ function send(){
   if(displaying){ needReply = true; return; }   // bản sao đang gõ dở -> gõ xong mới đọc tiếp
   scheduleReply();
 }
+// chờ người dùng nhắn xong cả cụm mới rep: Nhanh ~2s, Giả lập 3-4.5s; còn gõ tiếp thì chờ tiếp
+const waitMs = () => mode === "fast" ? 2000 : rand(3000, 4500);
 function scheduleReply(){
   gen++;                                         // huỷ câu rep cũ chưa kịp hiện (người dùng vừa nhắn thêm)
   clearTimeout(debounce);
-  if(mode === "fast") return startTurn("reply");
-  debounce = setTimeout(() => startTurn("reply"), rand(3000, 4500));  // chờ người dùng nhắn xong cả cụm
+  debounce = setTimeout(() => startTurn("reply"), waitMs());
 }
-$("#inp").addEventListener("input", () => {     // còn đang gõ thì chưa rep
-  if(mode === "sim" && debounce && !displaying){ clearTimeout(debounce); debounce = setTimeout(() => startTurn("reply"), rand(2500, 4000)); }
+let userTypingTimer = null;
+function userTyping(on){                        // "đang nhập" phía người dùng
+  let t = $(".typing.user-typing");
+  if(on && !t){ t = document.createElement("div"); t.className = "typing user-typing"; t.innerHTML = "<i></i><i></i><i></i>"; msgs.appendChild(t); msgs.scrollTop = 1e9; }
+  else if(on && t && t !== msgs.lastElementChild){ msgs.appendChild(t); msgs.scrollTop = 1e9; }  // luôn nằm dưới cùng
+  if(!on && t) t.remove();
+}
+$("#inp").addEventListener("input", () => {
+  const has = !!$("#inp").value.trim();
+  userTyping(has);
+  clearTimeout(userTypingTimer);
+  if(has) userTypingTimer = setTimeout(() => userTyping(false), 4000);  // ngừng gõ 4s thì tắt
+  if(debounce && !displaying){ clearTimeout(debounce); debounce = setTimeout(() => startTurn("reply"), waitMs()); }
 });
 
 async function startTurn(kind, idleMin = 0){
