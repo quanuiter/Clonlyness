@@ -23,7 +23,9 @@ SYSTEM_PATTERNS = re.compile(
     r"changed the group photo|set the nickname|pinned a message|joined the chat|"
     r"reacted .+ to a message|the chat has been named|removed the chat description|"
     r"changed the chat|left the group|added .+ to the group|removed .+ from the group|"
-    r"created the group|turned on|turned off|the video chat ended|joined the video chat)",
+    r"created the group|turned on|turned off|the video chat ended|joined the video chat|"
+    r"missed a call|missed a video call|missed an audio call|you called|called you|the call ended|call ended|"
+    r"cuộc gọi video đã kết thúc|đã gọi cho bạn|bạn đã gọi cho|cuộc gọi thoại đã kết thúc|đã gọi video cho)",
     re.I,
 )
 CURSES = ["đm", "dm", "đkm", "đcm", "dcm", "vl", "vcl", "vkl", "vãi", "đéo", "deo", "địt",
@@ -304,6 +306,17 @@ def msg_text(m):
     return None
 
 
+SELF_PRON = ("t", "tao", "tui", "tớ", "mình", "ta")
+OTHER_PRON = ("m", "mày", "ông", "bà", "cậu", "ô", "bồ", "mi")
+
+
+def _pronouns(tok_c):
+    """Cách xưng hô hay dùng nhất (vd xưng 't' gọi 'm', hay 'tui'/'ông'), để prompt mỗi người một khác."""
+    pick = lambda opts: max(opts, key=lambda w: tok_c.get(w, 0))
+    s, o = pick(SELF_PRON), pick(OTHER_PRON)
+    return {"self": s if tok_c.get(s) else None, "other": o if tok_c.get(o) else None}
+
+
 def process(paths, out_dir, me=None, log=print, dm_only=False):
     """Đọc export -> ghi out_dir/pairs.jsonl + stats.json. Trả về stats.
     dm_only: chỉ lấy chat riêng (dùng khi clone người khác: chỉ học từ chat riêng giữa họ và chủ máy)."""
@@ -456,6 +469,7 @@ def process(paths, out_dir, me=None, log=print, dm_only=False):
         "active_hours": dict(sorted(hours.items())),
         "top_words": tok_c.most_common(80),
         "top_bigrams": [(" ".join(k), v) for k, v in Counter(zip(tokens, tokens[1:])).most_common(40)],
+        "pronouns": _pronouns(tok_c),
         "top_one_word_replies": Counter(l.lower() for l in all_lines if len(TOKEN_RE.findall(l)) == 1).most_common(30),
         "curse_counts": {w: tok_c[w] for w in CURSES if tok_c[w]},
         "curse_per_100_lines": round(100 * sum(tok_c[w] for w in CURSES) / n_lines, 2),

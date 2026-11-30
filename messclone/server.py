@@ -11,7 +11,7 @@ FROZEN = getattr(sys, "frozen", False)  # đang chạy bản .exe đóng gói b�
 ROOT = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.environ.get("MESSCLONE_DATA", os.path.join(ROOT, "data"))
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
-PROMPT_V = 5
+PROMPT_V = 6
 TOKEN = secrets.token_hex(16)
 P = lambda *a: os.path.join(DATA, *a)
 
@@ -261,7 +261,7 @@ class App:
         about = self.about_text() + "\n\n" + self.read("persona.md")
         files = sources.build(self.pp("pairs.jsonl"), self.pp("sources"), about, self.name)
         log(f"{len(files)} file, {sum(os.path.getsize(f) for f in files) / 1e6:.1f}MB. Đang up lên NotebookLM...")
-        prompt = persona_prompt(self.name, self.read("persona.md"))
+        prompt = self.prompt()
         title = "MessClone" if self.pid == "self" else f"MessClone {self.pid}"
         nb = self.nlm.setup(self.prof.get("notebook_id"), files, prompt, log, title=title)
         self.prof.update(notebook_id=nb, uploaded_at=datetime.datetime.now().isoformat(timespec="seconds"),
@@ -289,6 +289,16 @@ class App:
                 log("Đã cập nhật")
             self.start("about", fn)
 
+    def prompt(self):
+        """Hướng dẫn riêng cho bản sao đang mở: số tin mỗi lượt, độ dài, xưng hô, và (với bản sao người khác) người đang nhắn."""
+        try:
+            stats = json.load(open(self.pp("stats.json"), encoding="utf-8"))
+        except (OSError, ValueError):
+            stats = {}
+        partner = None if self.pid == "self" else persona.first_name(self.s.get("owner"))
+        return persona_prompt(self.name, self.read("persona.md"), partner=partner,
+                              behavior=stats.get("behavior"), stats=stats)
+
     def behavior(self):
         try:
             return json.load(open(self.pp("stats.json"), encoding="utf-8")).get("behavior") or {}
@@ -310,7 +320,7 @@ class App:
         if not history or (kind == "reply" and history[-1]["role"] != "user"):
             raise RuntimeError("Tin nhắn trống")
         if self.prof.get("prompt_v") != PROMPT_V:  # bản cũ: cài lại persona
-            self.nlm.set_prompt(nb, persona_prompt(self.name, self.read("persona.md")))
+            self.nlm.set_prompt(nb, self.prompt())
             self.prof["prompt_v"] = PROMPT_V
             save_settings(self.s)
         recent = "\n".join(m["text"] for m in history[-6:])

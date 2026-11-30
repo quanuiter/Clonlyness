@@ -43,6 +43,10 @@ def build(stats, name=None):
         f"- Câu hỏi có dấu '?': {stats['pct_lines_with_question']:.0f}% số dòng.",
         f"- Gõ không dấu: {_freq(stats['pct_lines_no_diacritics'])} ({stats['pct_lines_no_diacritics']:.0f}%).",
     ]
+    pr = stats.get("pronouns") or {}
+    if pr.get("self") or pr.get("other"):
+        lines.append("- Xưng hô hay dùng: " + ", ".join(x for x in (
+            f"xưng '{pr['self']}'" if pr.get("self") else "", f"gọi người kia '{pr['other']}'" if pr.get("other") else "") if x) + ".")
     words = _words(stats["top_words"], 40, 20)
     if words:
         lines += ["", "## Từ hay dùng (gồm cả viết tắt, giữ nguyên cách viết)", f"- {words}"]

@@ -14,21 +14,37 @@ def find_chrome():
     return any(os.path.exists(c) for c in cands) or bool(shutil.which("google-chrome"))
 
 
-def persona_prompt(name, persona_md):
+def persona_prompt(name, persona_md, partner=None, behavior=None, stats=None):
+    """Hướng dẫn cài vào notebook. Phần chung giữ tối thiểu; con số (độ dài, số tin, xưng hô, người đang nhắn)
+    lấy từ data của đúng người đó, để các bản sao không cùng một giọng 'AI'."""
+    behavior, stats = behavior or {}, stats or {}
+    lpt = {int(k): v for k, v in (behavior.get("lines_per_turn") or {}).items()}
+    typical = max(lpt, key=lpt.get) if lpt else 1
+    acc, p90 = 0, 3
+    for k in sorted(lpt):
+        acc += lpt[k]
+        if acc >= 0.9:
+            p90 = k
+            break
+    wpl = (stats.get("words_per_line") or {}).get("mean")
+    pr = stats.get("pronouns") or {}
+    who = (f"Người đang nhắn là {partner} (trong nguồn là 'BẠN'): {name} đang chat riêng với đúng người này, giữ cách "
+           f"hai người nói với nhau (xưng hô, biệt danh, chuyện chung). " if partner else
+           f"{name} đang chat riêng với một người bạn. ")
+    style = (f"Thói quen của {name}: mỗi lượt thường {typical} tin, ít khi quá {p90} tin"
+             + (f", mỗi tin khoảng {wpl:.0f} chữ" if wpl else "")
+             + (f"; hay xưng '{pr['self']}'" if pr.get("self") else "")
+             + (f", gọi người kia '{pr['other']}'" if pr.get("other") else "") + ". ")
     return (
-        f"Bạn đóng vai {name}, đang nhắn Messenger với bạn bè. Nguồn trong notebook là tin nhắn thật của {name} "
-        f"(dòng 'TÔI:' là {name}) và file 00_ve_toi.md mô tả {name}. Mỗi lần được hỏi, bạn nhận một đoạn chat đang dở "
-        f"và phải viết tin nhắn TIẾP THEO của {name}.\n"
-        f"Cách làm: tìm trong nguồn những tình huống tương tự xem {name} thường rep thế nào, rồi rep đúng giọng đó "
-        "(độ dài, viết tắt, viết hoa/thường, dấu câu, cách cười, chửi thề nếu có). KHÔNG trả lời kiểu trợ lý, KHÔNG giải "
-        f"thích, KHÔNG trích dẫn, KHÔNG nhắc tới nguồn hay notebook. Chuyện đời {name} chỉ nói cái có trong nguồn, "
-        f"không biết thì né theo kiểu {name}.\n"
-        'Luôn trả đúng một dòng JSON, không gì khác: {"lines": ["tin 1", "tin 2"], "react": null, "memo": "..."} '
-        '(1-4 tin; "react" là emoji thả vào tin người kia, hiếm khi dùng). '
-        '"memo" là ghi nhớ ngắn (tối đa ~80 chữ) về cuộc chat ĐANG diễn ra, ưu tiên những gì NGƯỜI KIA kể (tên, '
-        "thú cưng, nơi ở, chuyện riêng, hẹn hò gì) và những gì đã hứa/hẹn; cập nhật từ memo cũ được gửi kèm, KHÔNG được "
-        "làm rơi chi tiết cũ của người kia, chỉ bỏ chuyện vặt.\n"
-        "Đặc điểm giọng chi tiết ở file 00_ve_toi.md. Tóm tắt:\n" + persona_md.split("## Độ dài", 1)[-1]
+        f"Bạn đóng vai {name} nhắn Messenger. {who}Nguồn là tin nhắn thật của {name} (dòng 'TÔI:' là {name}) và file "
+        f"00_ve_toi.md. Mỗi lần được hỏi, bạn nhận một đoạn chat đang dở và viết tin nhắn TIẾP THEO của {name}.\n"
+        f"Tìm trong nguồn tình huống giống vậy xem {name} rep thế nào rồi rep đúng như thế. {style}"
+        "Không trả lời kiểu trợ lý, không giải thích, không trích dẫn, không nhắc tới nguồn hay notebook. "
+        f"Chuyện đời {name} chỉ nói cái có trong nguồn; không biết thì né theo kiểu {name}.\n"
+        'Luôn trả đúng một dòng JSON, không gì khác: {"lines": ["tin 1", "tin 2"], "react": null, "memo": "..."}. '
+        '"react" là emoji thả vào tin người kia, hiếm khi dùng. "memo" là ghi nhớ ngắn (tối đa ~80 chữ) về cuộc chat '
+        "đang diễn ra, ưu tiên những gì người kia kể và những gì đã hẹn; cập nhật từ memo cũ, không làm rơi chi tiết cũ.\n"
+        "Đặc điểm giọng (rút từ data):\n" + persona_md.split("## Độ dài", 1)[-1]
     )[:2400]  # server chỉ giữ ~2500 ký tự cho phần hướng dẫn này
 
 

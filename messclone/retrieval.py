@@ -82,12 +82,24 @@ class Retriever:
                  for r, p in zip(rel, self.pairs)]
         out, seen = [], set()
 
+        def overlaps(p):
+            """Cùng một khúc chat với ví dụ đã chọn (cửa sổ ngữ cảnh chồng lên nhau) -> phí chỗ, bỏ."""
+            rep = "TÔI: " + " / ".join(p["reply"])
+            for o in out:
+                if o.get("thread") != p.get("thread"):
+                    continue
+                if p.get("ts") and o.get("ts") and abs(p["ts"] - o["ts"]) < 20 * 60 * 1000:
+                    return True
+                if rep in o["context"] or "TÔI: " + " / ".join(o["reply"]) in p["context"]:
+                    return True
+            return False
+
         def take(scores, limit):
             for i in sorted(range(len(scores)), key=lambda i: -scores[i]):
                 if len(out) >= limit:
                     return
                 key = " / ".join(self.pairs[i]["reply"])
-                if scores[i] <= 0 or key in seen:
+                if scores[i] <= 0 or key in seen or overlaps(self.pairs[i]):
                     continue
                 seen.add(key)
                 out.append(self.pairs[i])
