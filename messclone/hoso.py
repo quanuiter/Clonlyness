@@ -315,6 +315,25 @@ class Verifier:
 
 
 # ---------------------------------------------------------------- ghép + tách file
+NICK_HEAD = "- Biệt danh đặt trong chat (theo thông báo của Messenger): "
+
+
+def nickname_line(nicknames):
+    nick = []
+    for n in nicknames or []:
+        if not nick or (nick[-1]["nick"], nick[-1]["target"]) != (n["nick"], n["target"]):
+            nick.append(n)
+    return NICK_HEAD + "; ".join(
+        f"{n['date']} {n['setter']} đặt cho {'chính mình' if n['setter'] == n['target'] else n['target']} là \"{n['nick']}\""
+        for n in nick[-20:]) + "." if nick else ""
+
+
+def replace_nicknames(doc, nicknames):
+    """Dựng lại dòng biệt danh trong hồ sơ đã viết (không có dòng đó thì giữ nguyên)."""
+    line = nickname_line(nicknames)
+    return "\n".join(line if l.startswith(NICK_HEAD) else l for l in doc.split("\n") if line or not l.startswith(NICK_HEAD))
+
+
 def _numbers(name, partner, tl, top_chats=None):
     months = tl.get("months", {})
     me = sum(r[0] for r in months.values())
@@ -330,14 +349,9 @@ def _numbers(name, partner, tl, top_chats=None):
         by_year[ym[:4]][0] += r[0]
         by_year[ym[:4]][1] += r[1]
     lines.append("- Theo năm: " + "; ".join(f"{y}: {_num(a + b)} lượt" for y, (a, b) in sorted(by_year.items())) + ".")
-    nick = []
-    for n in tl.get("_nicknames") or []:
-        if not nick or (nick[-1]["nick"], nick[-1]["target"]) != (n["nick"], n["target"]):
-            nick.append(n)
-    if nick[-20:]:
-        lines.append("- Biệt danh đặt trong chat (theo thông báo của Messenger): " + "; ".join(
-            f"{n['date']} {n['setter']} đặt cho {'chính mình' if n['setter'] == n['target'] else n['target']} là \"{n['nick']}\""
-            for n in nick[-20:]) + ".")
+    nick = nickname_line(tl.get("_nicknames"))
+    if nick:
+        lines.append(nick)
     words = {"dày": "nhắn rất dày", "đều": "nhắn đều", "thưa": "nhắn thưa", "im": "gần như không nhắn"}
     ph = [p for p in tl.get("phases", []) if p["kind"] != "đều" or p["turns"] > tl.get("median_turns", 0) * 3]
     if ph:

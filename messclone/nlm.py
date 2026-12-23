@@ -1,5 +1,5 @@
 """Nói chuyện với NotebookLM qua thư viện không chính thức notebooklm-py (đăng nhập bằng cookie Google)."""
-import asyncio, json, os, re, shutil, subprocess, sys, threading
+import asyncio, hashlib, json, os, re, shutil, subprocess, sys, threading
 
 from .retrieval import fmt_pair
 
@@ -49,6 +49,36 @@ def persona_prompt(name, persona_md, partner=None, behavior=None, stats=None):
     )[:2400]  # server chỉ giữ ~2500 ký tự cho phần hướng dẫn này
 
 
+REPLY_KEYS = r'"(?:lines|react|reply_to|memo|ke)"\s*:'
+
+
+def parse_reply(text):
+    """Câu trả lời JSON của model -> dict, chịu được JSON hơi hỏng (xuống dòng thật, dư phẩy, ngoặc kép không escape,
+    bị cắt cụt). None nếu không phải JSON."""
+    m = re.search(r"\{.*\}", text, re.S)
+    if m:
+        for s in (m.group(0), re.sub(r",\s*([\]}])", r"\1", m.group(0))):
+            try:
+                d = json.loads(s, strict=False)
+                if isinstance(d, dict):
+                    return d
+            except ValueError:
+                pass
+    m = re.search(r'"lines"\s*:\s*\[(.*)', text, re.S)
+    if not m:
+        return None
+    unesc = lambda s: s.replace('\\n', "\n").replace('\\"', '"').replace("\\\\", "\\")
+    # mảng lines kết thúc ở dấu ] đứng trước khoá kế tiếp / dấu } / hết câu
+    body = re.split(r"\]\s*(?:,\s*(?=" + REPLY_KEYS + r")|\}|$)", m.group(1), maxsplit=1)[0]
+    body = re.sub(r'^\s*"|"?\s*,?\s*$', "", body)
+    d = {"lines": [unesc(x) for x in re.split(r'"\s*,\s*"', body)] if body.strip() else []}
+    for k in ("react", "reply_to", "memo", "ke"):
+        v = re.search(r'"' + k + r'"\s*:\s*"(.*?)"\s*(?:,\s*' + REPLY_KEYS + r"|\}|$)", text, re.S)
+        if v:
+            d[k] = unesc(v.group(1))
+    return d
+
+
 def cli_cmd(*args):
     """Lệnh gọi CLI của notebooklm-py. Bản exe không có python -m, nên exe tự chuyển tiếp (xem __main__.py)."""
     if getattr(sys, "frozen", False):
@@ -69,6 +99,7 @@ class NLM:
         self.loop = asyncio.new_event_loop() if os.name != "nt" else asyncio.SelectorEventLoop()
         threading.Thread(target=self.loop.run_forever, daemon=True).start()
         self.client = None
+        self.restored = True   # lần viết hồ sơ gần nhất có cài lại được chế độ đóng vai không
 
     def run(self, coro, timeout=900):
         return asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout)
@@ -101,27 +132,44 @@ class NLM:
         except Exception:
             return None
 
-    def setup(self, notebook_id, files, prompt, log=print, title=NOTEBOOK_TITLE):
+    def setup(self, notebook_id, files, prompt, log=print, title=NOTEBOOK_TITLE, done=dict, on_created=None, on_file=None):
+        """done() -> {tên file: mã nội dung} đã up xong những lần trước: file không đổi thì khỏi up lại."""
         async def go():
             from notebooklm._types.enums import ChatGoal, ChatResponseLength
             c = await self._client()
             nb_id = notebook_id
             if nb_id not in {n.id for n in await c.notebooks.list()}:
                 nb_id = (await c.notebooks.create(title)).id
+                if on_created:
+                    on_created(nb_id)
                 log("Đã tạo notebook mới")
             await c.chat.configure(nb_id, goal=ChatGoal.CUSTOM, response_length=ChatResponseLength.SHORTER,
                                    custom_prompt=prompt)
-            existing = {s.title: s.id for s in await c.sources.list(nb_id)}
+            existing, finished = {}, done()
+            for s in await c.sources.list(nb_id):
+                existing.setdefault(s.title or "", []).append(s.id)
             for i, path in enumerate(files, 1):
                 name = os.path.basename(path)
-                if name in existing:
-                    await c.sources.delete(nb_id, existing.pop(name))
+                with open(path, "rb") as f:
+                    digest = hashlib.sha1(f.read()).hexdigest()
+                ids = existing.pop(name, [])
+                if len(ids) == 1 and finished.get(name) == digest:
+                    log(f"Đang up {i}/{len(files)}: {name} (không đổi, bỏ qua)")
+                    continue
+                finished.pop(name, None)
+                for sid in ids:
+                    await c.sources.delete(nb_id, sid)
                 log(f"Đang up {i}/{len(files)}: {name}")
                 await c.sources.add_file(nb_id, path, "text/markdown" if name.endswith(".md") else "text/plain",
                                          wait=True, wait_timeout=600, title=name)
-            for name, sid in existing.items():  # nguồn cũ không còn dùng
+                finished[name] = digest
+                if on_file:
+                    on_file()
+            for name, ids in existing.items():  # nguồn cũ không còn dùng
                 if re.match(r"(chat_|00_|01_ho_so|tmp_)", name):
-                    await c.sources.delete(nb_id, sid)
+                    finished.pop(name, None)
+                    for sid in ids:
+                        await c.sources.delete(nb_id, sid)
             return nb_id
         return self.run(go(), 3600)
 
@@ -170,8 +218,13 @@ class NLM:
                         break
             finally:
                 await self._drop_conv(c, nb_id)
-                await c.chat.configure(nb_id, goal=ChatGoal.CUSTOM, response_length=ChatResponseLength.SHORTER,
-                                       custom_prompt=restore_prompt)
+                try:
+                    await c.chat.configure(nb_id, goal=ChatGoal.CUSTOM, response_length=ChatResponseLength.SHORTER,
+                                           custom_prompt=restore_prompt)
+                    self.restored = True
+                except Exception as e:   # đừng làm mất phần đã viết; lượt chat sau sẽ cài lại
+                    self.restored = False
+                    log(f"Chưa cài lại được chế độ đóng vai ({e}), lượt chat sau sẽ cài lại")
                 for sid in temp_ids:
                     try:
                         await c.sources.delete(nb_id, sid)
@@ -366,22 +419,20 @@ class NLM:
 
         res = self.run(go(), 400)
         text = re.sub(r"\s*\[\d+(?:[,\-–]\s*\d+)*\]", "", res.answer or "")  # bỏ trích dẫn [1], [2-3]
-        m = re.search(r"\{.*\}", text, re.S)
-        if m:
-            try:
-                d = json.loads(m.group(0))
-                lines = [str(l).strip() for l in d.get("lines") or [] if str(l).strip()]
-                react = d.get("react")
-                react = str(react).strip()[:4] if react and str(react).strip().lower() not in ("null", "none") else None
-                rt = d.get("reply_to")
-                rt = str(rt).strip()[:200] if rt and str(rt).strip().lower() not in ("null", "none") else None
-                ke = str(d.get("ke") or "").strip()
-                ke = ke if any(ke == m["id"] for m in memories) else None   # chỉ nhận mã có thật trong danh sách đưa vào
-                return {"lines": lines[:8], "react": react, "reply_to": rt, "memo": str(d.get("memo") or memo)[:600],
-                        "ke": ke, "refused": False}
-            except (ValueError, AttributeError):
-                pass
-        if not text.strip() or self.REFUSAL_RE.search(text):  # bị bộ lọc của Google chặn / trả lời kiểu trợ lý
+        d = parse_reply(text)
+        if d is not None:
+            raw = d.get("lines") or []
+            raw = raw if isinstance(raw, list) else [raw]
+            lines = [x.strip() for l in raw for x in str(l).splitlines() if x.strip()]
+            react = d.get("react")
+            react = str(react).strip()[:4] if react and str(react).strip().lower() not in ("null", "none") else None
+            rt = d.get("reply_to")
+            rt = str(rt).strip()[:200] if rt and str(rt).strip().lower() not in ("null", "none") else None
+            ke = str(d.get("ke") or "").strip()
+            ke = ke if any(ke == m["id"] for m in memories) else None   # chỉ nhận mã có thật trong danh sách đưa vào
+            return {"lines": lines[:8], "react": react, "reply_to": rt, "memo": str(d.get("memo") or memo)[:600],
+                    "ke": ke, "refused": False}
+        if not text.strip() or text.lstrip().startswith("{") or self.REFUSAL_RE.search(text):  # bị bộ lọc của Google chặn / trả lời kiểu trợ lý
             return {"lines": [], "react": None, "memo": memo, "refused": True}
         lines = [l.strip(" -*\"") for l in text.splitlines() if l.strip(" -*\"")][:8]
         return {"lines": lines, "react": None, "memo": memo, "refused": False}

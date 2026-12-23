@@ -81,7 +81,7 @@ Có tin nhắn mới: tải lại từ Facebook, làm lại bước 1 và 3.
 ## Quyền riêng tư
 
 - File Facebook được đọc và xử lý **hoàn toàn trên máy bạn**. Mọi dữ liệu nằm trong thư mục `data/` (đã có trong `.gitignore`).
-- Trước khi up: tên người khác được thay bằng `Người1`, `Người2`…; link, email, số điện thoại bị che. **Tên nhóm chat có đặt tên thì vẫn giữ.** Nội dung tin nhắn vẫn được gửi lên Google (NotebookLM) nên đừng dùng nếu chat có thông tin nhạy cảm của người khác.
+- Trước khi up: tên người khác được thay bằng `Người1`, `Người2`…; link, email, số điện thoại bị che. Che tên là tự động nên vẫn có thể sót vài chỗ (tên gọi đứng trơ đầu câu, viết thường, biệt danh). **Tên nhóm chat có đặt tên thì vẫn giữ.** Nội dung tin nhắn vẫn được gửi lên Google (NotebookLM) nên đừng dùng nếu chat có thông tin nhạy cảm của người khác.
 - Cookie đăng nhập lưu ở `~/.notebooklm/` trên máy bạn. **Ai có file đó là vào được tài khoản Google**: đừng chia sẻ. Thu hồi bằng cách đăng xuất mọi thiết bị trong tài khoản Google.
 - Server chỉ nghe `127.0.0.1`, máy khác trong mạng không truy cập được.
 

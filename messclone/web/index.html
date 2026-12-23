@@ -597,10 +597,7 @@ $("#next1").onclick = () => goStep(S.account ? 3 : 2);
 $("#doLogin").onclick = () => run("/api/login", {}, "#err2");
 $("#doLoginFresh").onclick = () => run("/api/login", {fresh:true}, "#err2");
 $("#next2").onclick = () => goStep(3);
-$("#doUpload").onclick = async () => {  // bước 3 luôn là bản sao của chính bạn
-  if(S.active !== "self"){ saveChat(); await api("/api/select", {pid:"self"}); S.active = "self"; loadChat(); }
-  run("/api/upload", {}, "#err3");
-};
+$("#doUpload").onclick = () => run("/api/upload", {pid:"self"}, "#err3");  // bước 3 luôn là bản sao của chính bạn
 $("#goChat").onclick = () => show("chat");
 $("#saveAbout").onclick = async () => {
   $("#err4").textContent = ""; $("#s4info").textContent = "";
@@ -663,15 +660,17 @@ function progress(t){
   if(find(/Đang dựng file nguồn|file,/)) return [base - 4, "Đang chuẩn bị file"];
   return [null, last || "Đang chạy"];
 }
+const friendTask = t => !!t.pid && t.pid !== "self";
+const taskName = t => { const p = S.profiles.find(p => p.pid === t.pid); return p ? p.full || p.name : cloneTarget; };
 function showProg(id, t){
   const box = $("#prog" + id); if(!box) return;
-  const on = t.running && ({process:1, login:2, upload:3, about:4, clone:5, hoso:6, hoso_save:6}[t.name] === id);
+  const on = t.running && ({process:1, login:2, upload:friendTask(t) ? 5 : 3, about:4, clone:5, hoso:6, hoso_save:6}[t.name] === id);
   box.classList.toggle("on", on);
   if(!on) return;
   const log = $("#log" + id); if(log){ log.textContent = t.log.join("\n"); log.scrollTop = 1e9; }
   if(id === 2 || id === 4) return;
   const [p, txt] = progress(t), bar = $("#bar" + id);
-  $("#prog" + id + "t").textContent = id === 5 && cloneTarget ? `${cloneTarget}: ${txt.toLowerCase()}` : txt;
+  $("#prog" + id + "t").textContent = id === 5 && taskName(t) ? `${taskName(t)}: ${txt.toLowerCase()}` : txt;
   $("#prog" + id + "p").textContent = p == null ? "" : Math.round(p) + "%";
   bar.classList.toggle("indet", p == null);
   bar.querySelector("i").style.width = p == null ? "" : p + "%";
@@ -688,13 +687,14 @@ function askClone(name){
 }
 async function selectProfile(pid){
   if(S && pid === S.active){ show("chat"); return; }
-  saveChat(); await api("/api/select", {pid}); await poll(); loadChat(); show("chat");
+  saveChat(); await api("/api/select", {pid}); await poll(); show("chat");   // poll() thấy đổi bản sao thì tự mở đoạn chat của nó
 }
 document.addEventListener("click", async e => {
   const b = e.target.closest("[data-act]"); if(!b) return;
   const name = b.dataset.name, pid = b.dataset.pid;
   if(b.dataset.act === "clone"){ e.stopPropagation(); askClone(name); }
   if(b.dataset.act === "use") await selectProfile(pid);
+  if(b.dataset.act === "rebuild") run("/api/upload", {pid}, "#err5");
   if(b.dataset.act === "del" && confirm(`Xoá bản sao ${name}? Notebook trên NotebookLM vẫn còn, xoá tay nếu muốn.`)){
     await api("/api/delete_profile", {pid}); await poll();
   }
@@ -704,12 +704,18 @@ document.addEventListener("click", async e => {
 function renderSide(){
   const st = S.stats, min = S.min_pairs, busy = S.task.running;
   const q = $("#q").value.trim().toLowerCase(), hit = n => !q || String(n).toLowerCase().includes(q);
-  const chats = S.profiles.filter(p => (p.ready || p.self && S.processed) && hit(p.full || p.name));
+  const chats = S.profiles.filter(p => (p.ready || !p.self || st) && hit(p.full || p.name));
   $("#chats").innerHTML = chats.length ? chats.map(p => {
     const nm = p.self ? (p.name || "Bạn") : (p.full || p.name);
     const lm = lastMsg[p.pid];
     const sub = lm ? `${esc(lm.text)} · ${ago(lm.t)}` : !p.ready ? "Chưa tạo xong, mở Thiết lập" : p.self ? "Bản sao của chính bạn" : "Học từ chat riêng với bạn";
     const on = view === "chat" && p.pid === S.active ? " on" : "";
+    if(!p.ready && !p.self){   // đổi tài khoản Google hoặc up lỗi giữa chừng: dữ liệu vẫn còn trên máy, chỉ cần up lại
+      const mine = busy && S.task.pid === p.pid;
+      return `<div class="item"><span class="av${p.avatar ? " img" : ""}" style="${avStyle(p, p.full || p.name)}">${esc(ini(nm))}</span>
+        <span class="meta"><b>${esc(nm)} <span class="ai">AI</span></b><small>${mine ? "Đang tạo" : "Chưa có trên NotebookLM"}</small></span>
+        ${mine ? "" : `<button class="pill" data-act="rebuild" data-pid="${p.pid}" ${busy || !S.account ? "disabled" : ""}>Tạo lại</button>`}</div>`;
+    }
     return `<button class="item${on}" data-act="use" data-pid="${p.pid}" ${p.ready ? "" : "disabled"}>
       <span class="av online${p.avatar ? " img" : ""}" style="${avStyle(p, p.full || p.name)}">${esc(ini(nm))}</span>
       <span class="meta"><b>${esc(nm)} <span class="ai">AI</span></b><small>${sub}</small></span></button>`;
@@ -851,7 +857,7 @@ function render(){
   $("#hosoBox").style.display = S.hoso ? "" : "none";
   if(document.activeElement !== $("#hoso") && !$("#hoso").dataset.touched) $("#hoso").value = S.hoso || "";
   $("#saveHoso").disabled = busy;
-  const errMap = {process:"#err1", login:"#err2", upload:"#err3", about:"#err4", clone:"#err5", hoso:"#err6", hoso_save:"#err6"};
+  const errMap = {process:"#err1", login:"#err2", upload:friendTask(t) ? "#err5" : "#err3", about:"#err4", clone:"#err5", hoso:"#err6", hoso_save:"#err6"};
   if(t.error && errMap[t.name]) $(errMap[t.name]).textContent = t.error;
 
   // chung
@@ -883,16 +889,29 @@ function render(){
   renderSide();
 }
 
+let pollTimer = null;
 async function poll(){
-  const prev = lastTask;
-  S = await api("/api/state");
+  const n = await api("/api/state"), prev = lastTask;
+  const switched = S && n.active !== S.active;
+  if(switched) saveChat();               // còn đang trỏ vào bản sao cũ: cất đoạn chat của nó trước
+  S = n;
+  lastTask = S.task.running ? S.task.name : null;
   if(prev === "process" && !S.task.running && !S.task.error){ showPick = false; step = 1; }  // ở lại xem tổng kết + kiểm tra tên
   if(prev === "login" && !S.task.running && !S.task.error && S.account){ step = 3; }
+  if(switched){ history = []; }
   render();
-  if(S.task.running) setTimeout(poll, 800);
-  else if((prev === "upload" || prev === "clone") && !S.task.error && S.task.name === prev){ loadChat(); show("chat"); }
-  lastTask = S.task.running ? S.task.name : null;
+  if(switched) loadChat();
+  clearTimeout(pollTimer);
+  if(S.task.running){ pollTimer = setTimeout(poll, 800); return; }
+  if((prev === "upload" || prev === "clone") && !S.task.error && S.task.name === prev){
+    // xong thì mở luôn, trừ khi người dùng đang chat dở với bản sao khác
+    if(view === "chat" && S.active !== S.task.pid && history.length) bubble("sys", `Bản sao ${taskName(S.task)} đã xong, bấm ở cột trái để mở.`);
+    else await selectProfile(S.task.pid);
+  }
+  // tin nhắn gửi trong lúc viết hồ sơ: giờ mới trả lời
+  if(prev === "hoso" && history.length && history[history.length - 1].role === "user" && !waiting[S.active] && !debounce) scheduleReply();
 }
+const hosoBusy = () => S && S.task.running && S.task.name === "hoso" && S.task.pid === S.active;
 
 /* ---------- chat ---------- */
 const msgs = $("#msgs");
@@ -1066,6 +1085,11 @@ $("#inp").addEventListener("input", () => {
 
 async function startTurn(kind, idleMin = 0){
   debounce = null;
+  if(hosoBusy()){   // notebook đang ở chế độ viết hồ sơ, chưa đóng vai được: để tin đó, viết xong poll() tự trả lời
+    const txt = "Đang viết hồ sơ cho bản sao này, xong sẽ trả lời.", last = msgs.lastElementChild;
+    if(kind === "reply" && !(last && last.textContent === txt)) bubble("sys", txt);
+    return;
+  }
   const my = ++gen, t0 = Date.now(), b = B();
   // thời gian rep thật của người này (giây), giả lập thì giới hạn 3 phút cho đỡ sốt ruột
   const L = mode === "fast" || kind === "nudge" ? 0 : clamp(sampleQ(b.reply_s, 8), 1.5, 180) * 1000;
@@ -1080,7 +1104,7 @@ async function startTurn(kind, idleMin = 0){
   waiting[pid] = true;
   let d;
   try{
-    d = await api("/api/chat", {history, new_chat: newChat, memo, kind, allow_seen: allowSeen, idle_min: idleMin, who: whoFor(), told});
+    d = await api("/api/chat", {history, new_chat: newChat, memo, kind, allow_seen: allowSeen, idle_min: idleMin, who: whoFor(), told, pid});
     quota();
   }catch(e){
     waiting[pid] = false;

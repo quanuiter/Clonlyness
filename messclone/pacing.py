@@ -2,7 +2,8 @@
 không mở đầu lặp một từ, ví dụ mẫu đa dạng độ dài. Mọi thứ chạy trên máy, không tốn lượt chat."""
 import math, random, re
 
-LAUGH_RE = re.compile(r"(:\)+|:\(+|=\)+|=\(+|:v|:D|xD|\bk{2,}\b|\bha(ha)+\b|\bhi(hi)+\b|😂|🤣|😆)", re.I)
+# mặt buồn ":(" không phải cười, đừng thêm vào đây
+LAUGH_RE = re.compile(r"(:\)+|=\)+|:v|:D|xD|\bk{2,}\b|\bha(ha)+\b|\bhi(hi)+\b|😂|🤣|😆)", re.I)
 TRAIL_LAUGH_RE = re.compile(r"\s*(?:" + LAUGH_RE.pattern + r")+\s*$", re.I)
 OPENERS = ("à", "ừ", "ờ", "ok", "oke", "okk", "hmm", "ủa", "ê", "ơ", "thế", "vậy", "uk", "ừm")
 ASK_RE = re.compile(r"\?|\b(sao|kể|thế nào|như nào|ntn|vì sao|tại sao|ra sao|là gì|cái gì|làm gì|ở đâu|bao giờ|khi nào|"

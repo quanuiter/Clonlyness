@@ -242,6 +242,9 @@ def sender_counts(threads):
     return c
 
 
+CAP_RE = re.compile(r"\b[^\W\d_a-z][^\W\d_]+\b")   # từ có thể viết hoa chữ đầu (lọc lại bằng isupper)
+
+
 class Anonymizer:
     PREFIX = r"(@|\b(?:a|anh|chị|c|e|em|thg|thằng|bà|ông|con|cu|bé|ad|bro|ku|chú|cô|bác|bạn)\s+)"
 
@@ -286,7 +289,24 @@ class Anonymizer:
             self._compile()
         full_re, given_re = self._re
         s = full_re.sub(lambda m: self.full[m.group(1).lower()], s)
-        return given_re.sub(lambda m: m.group(1) + self.given[m.group(2).lower()], s)
+        s = given_re.sub(lambda m: m.group(1) + self.given[m.group(2).lower()], s)
+        return CAP_RE.sub(self._bare, s)
+
+    def _bare(self, m):
+        """Tên gọi đứng trơ, viết hoa giữa câu ("mai rủ Vũ đi") hoặc gọi thẳng ("Vũ ơi") -> che.
+        Đầu câu thì máy tự viết hoa nên không chắc là tên; cạnh một từ viết hoa khác thì thường là địa danh (Hà Nội)."""
+        w, s = m.group(0), m.string
+        if not w[0].isupper():
+            return w
+        a = self.given.get(w.lower())
+        if not a or w.lower() == "anh":   # "Anh" hầu hết là tiếng Anh / xưng hô
+            return w
+        before, after = s[:m.start()].rstrip(), s[m.end():].lstrip()
+        if re.match(r"ơi\b", after, re.I):
+            return a
+        if not before or before[-1] in ".!?:;/\"(\n" or before.split()[-1][:1].isupper() or after[:1].isupper():
+            return w
+        return a
 
 
 def group_name(title, n, anon):
@@ -567,7 +587,8 @@ def process(paths, out_dir, me=None, log=print, dm_only=False):
         "top_bigrams": [(" ".join(k), v) for k, v in Counter(zip(tokens, tokens[1:])).most_common(40)],
         "pronouns": _pronouns(tok_c),
         # biệt danh đặt trong các chat riêng có "TÔI" (dữ kiện chính xác từ thông báo của Messenger)
-        "nicknames": [dict(n, date=time.strftime("%m/%Y", time.localtime(n["ts"] / 1000))) for n in sorted(nicknames, key=lambda n: n["ts"])
+        "nicknames": [dict(n, setter_alias=anon.map.get(n["setter"]), target_alias=anon.map.get(n["target"]),
+                           nick=n["nick"], date=time.strftime("%m/%Y", time.localtime(n["ts"] / 1000))) for n in sorted(nicknames, key=lambda n: n["ts"])
                       if me in (n["setter"], n["target"]) and thread_no.get(n["thread"]) in per_thread],
         "top_one_word_replies": Counter(l.lower() for l in all_lines if len(TOKEN_RE.findall(l)) == 1).most_common(30),
         "curse_counts": {w: tok_c[w] for w in CURSES if tok_c[w]},

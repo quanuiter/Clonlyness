@@ -1,5 +1,5 @@
 """Server web chạy trên máy (chỉ nghe 127.0.0.1) + giao diện ở web/index.html."""
-import datetime, json, os, re, secrets, socket, subprocess, sys, threading, traceback, webbrowser
+import contextlib, datetime, json, os, re, secrets, socket, subprocess, sys, threading, traceback, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import fbexport, hoso, pacing, persona, semantic, sources
@@ -13,6 +13,7 @@ DATA = os.environ.get("MESSCLONE_DATA", os.path.join(ROOT, "data"))
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 PROMPT_V = 8
 TOKEN = secrets.token_hex(16)
+_save_lock = threading.Lock()
 P = lambda *a: os.path.join(DATA, *a)
 
 
@@ -34,10 +35,12 @@ def load_settings():
 
 
 def save_settings(s):
-    os.makedirs(DATA, exist_ok=True)
-    tmp = P("settings.json.tmp")
-    json.dump(s, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    os.replace(tmp, P("settings.json"))
+    with _save_lock:  # luồng up file và luồng chat có thể cùng lưu
+        os.makedirs(DATA, exist_ok=True)
+        tmp = P("settings.json.tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(s, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, P("settings.json"))
 
 
 MIN_PAIRS = 800  # ít hơn thì bắt chước không ra hồn
@@ -53,10 +56,12 @@ class App:
         self.s = load_settings()
         self._migrate()
         self.nlm = NLM()
-        self.task = {"name": None, "running": False, "log": [], "error": None}
+        self.task = {"name": None, "running": False, "log": [], "error": None, "pid": None}
         self.lock = threading.Lock()
         self._retrievers = {}
-        self._indexes, self._building = {}, set()
+        self._indexes, self._building = {}, {}   # _building: bản sao -> đời dữ liệu đang được tính vector
+        self._gen, self._index_lock = {}, threading.Lock()   # đời dữ liệu: tăng mỗi lần xử lý lại / xoá bản sao
+        self._chat_locks = {}
 
     def _migrate(self):
         """Bản 0.1: dữ liệu nằm thẳng trong data/ -> chuyển vào data/profiles/self/."""
@@ -90,13 +95,26 @@ class App:
     def pp(self, *a, pid=None):
         return P("profiles", pid or self.pid, *a)
 
+    # Việc chạy lâu (up, chat, hồ sơ) phải giữ pid từ lúc bắt đầu: người dùng có thể mở bản sao khác giữa chừng.
+    def prof_of(self, pid):
+        return self.s["profiles"].setdefault(pid, {})
+
+    def name_of(self, pid):
+        return self.s["profiles"].get(pid, {}).get("name") or "Bản sao"
+
+    def nb_of(self, pid):
+        """Notebook dùng được của bản sao; None nếu chưa có hoặc lần up đầu còn dở dang."""
+        p = self.s["profiles"].get(pid, {})
+        return None if p.get("pending") else p.get("notebook_id")
+
     @property
     def name(self):
-        return self.prof.get("name") or "Bản sao"
+        return self.name_of(self.pid)
 
-    def read(self, *a, default=""):
+    def read(self, *a, default="", pid=None):
         try:
-            return open(self.pp(*a), encoding="utf-8").read()
+            with open(self.pp(*a, pid=pid), encoding="utf-8") as f:
+                return f.read()
         except OSError:
             return default
 
@@ -107,11 +125,11 @@ class App:
         return self._retrievers.get(pid)
 
     # ---------- tác vụ chạy nền (xử lý file, đăng nhập, up nguồn) ----------
-    def start(self, name, fn):
+    def start(self, name, fn, pid=None):
         with self.lock:
             if self.task["running"]:
                 raise RuntimeError("Đang bận việc khác, chờ chút")
-            self.task = {"name": name, "running": True, "log": [], "error": None}
+            self.task = {"name": name, "running": True, "log": [], "error": None, "pid": pid}
 
         def log(msg):
             self.task["log"] = (self.task["log"] + [str(msg)])[-200:]
@@ -126,13 +144,15 @@ class App:
                 self.task["running"] = False
         threading.Thread(target=run, daemon=True).start()
 
-    def about_text(self):
-        who = "bạn" if self.pid == "self" else self.name
-        default = (f"# Về {self.name}\n\n"
+    def about_text(self, pid=None):
+        pid = pid or self.pid
+        name = self.name_of(pid)
+        who = "bạn" if pid == "self" else name
+        default = (f"# Về {name}\n\n"
                    f"<!-- Viết vài dòng về {who}: học/làm ở đâu, thích gì, dạo này bận gì...\n"
                    "Bản sao chỉ nói chuyện đời theo những gì có ở đây và trong tin nhắn. Đừng ghi SĐT, địa chỉ, mật khẩu. -->\n\n"
                    "- Học / làm: \n- Sở thích: \n- Dạo này: \n")
-        return self.read("about.md", default=default)
+        return self.read("about.md", default=default, pid=pid)
 
     def state(self):
         st = None
@@ -143,13 +163,13 @@ class App:
         except (OSError, ValueError):
             pass
         today = datetime.date.today().isoformat()
-        profiles = [{"pid": k, "name": v.get("name"), "full": v.get("full"), "ready": bool(v.get("notebook_id")),
+        profiles = [{"pid": k, "name": v.get("name"), "full": v.get("full"), "ready": bool(self.nb_of(k)),
                      "self": k == "self", "uploaded_at": v.get("uploaded_at"), "avatar": self.avatar_ver(k)}
                     for k, v in self.s["profiles"].items()]
         return {"stats": st, "owner": self.s.get("owner"), "account": self.s.get("account"),
                 "export_paths": self.s.get("export_paths") or [],
                 "profiles": profiles, "active": self.pid, "name": self.name,
-                "notebook_id": self.prof.get("notebook_id"), "uploaded_at": self.prof.get("uploaded_at"),
+                "notebook_id": self.nb_of(self.pid), "uploaded_at": self.prof.get("uploaded_at"),
                 "processed": os.path.exists(self.pp("pairs.jsonl")), "about": self.about_text(),
                 "used_today": self.s.get("usage", {}).get(today, 0), "task": self.task,
                 "persona": self.read("persona.md"), "min_pairs": MIN_PAIRS, "behavior": self.behavior(),
@@ -195,18 +215,25 @@ class App:
         with open(self.pp("persona.md", pid=pid), "w", encoding="utf-8") as f:
             f.write(persona.build(stats, prof["name"]))
         self._retrievers.pop(pid, None)
+        self._retrievers.pop(pid + ":nudge", None)
         log("Đang dựng bộ tìm ví dụ...")
         self.retriever(pid)
         # chỉ mục nghĩa + kho kỷ niệm: dữ liệu vừa đổi -> xoá bản cũ, dựng lại NGẦM (vài phút với chat lớn) để không bắt chờ;
         # trong lúc dựng, chat vẫn chạy bằng tìm theo chữ
-        for f in ("emb_ctx.npy", "emb_ids.json", "emb_mem.npy", "memories.jsonl", "emb_mline.npy", "emb_mline_owner.npy"):
-            try:
-                os.remove(self.pp(f, pid=pid))
-            except OSError:
-                pass
-        self._indexes.pop(pid, None)
+        self._drop_index(pid)
         self.index(pid)
         return stats
+
+    def _drop_index(self, pid):
+        """Bỏ chỉ mục cũ; lượt tính vector đang chạy trên dữ liệu cũ (nếu có) sẽ tự dừng và không được ghi ra nữa."""
+        with self._index_lock:
+            self._gen[pid] = self._gen.get(pid, 0) + 1
+            for f in ("emb_ctx.npy", "emb_ids.json", "emb_mem.npy", "memories.jsonl", "emb_mline.npy", "emb_mline_owner.npy"):
+                try:
+                    os.remove(self.pp(f, pid=pid))
+                except OSError:
+                    pass
+            self._indexes.pop(pid, None)
 
     def index(self, pid=None):
         """Chỉ mục nghĩa của bản sao. Bản sao cũ chưa có thì dựng ngầm (không chặn chat; xong thì lượt sau dùng)."""
@@ -215,19 +242,33 @@ class App:
             self._indexes[pid] = semantic.ProfileIndex(self.pp(pid=pid))
         idx = self._indexes[pid]
         stale = idx.ok and idx.L is None   # chỉ mục bản cũ thiếu vector từng câu của kỷ niệm -> bổ sung (nhanh, ~20s)
-        if (not idx.ok or stale) and pid not in self._building and os.path.exists(self.pp("pairs.jsonl", pid=pid)):
-            self._building.add(pid)
+        gen = self._gen.get(pid, 0)
+        if (not idx.ok or stale) and self._building.get(pid) != gen and os.path.exists(self.pp("pairs.jsonl", pid=pid)):
+            self._building[pid] = gen
+            stop = lambda: self._gen.get(pid, 0) != gen   # dữ liệu đã đổi -> kết quả này bỏ
+
+            def commit(write):
+                with self._index_lock:
+                    if stop():
+                        return False
+                    write()
+                    self._indexes[pid] = semantic.ProfileIndex(self.pp(pid=pid))
+                    return True
 
             def bg():
+                say = lambda m: print(m, flush=True)
                 try:
-                    enc = semantic.get_encoder(DATA, log=lambda m: print(m, flush=True)) if stale else None
-                    if stale and enc is not None:
-                        semantic.build_line_index(self.pp(pid=pid), enc, idx.mem)
-                        self._indexes[pid] = semantic.ProfileIndex(self.pp(pid=pid))
-                    elif not stale and semantic.build_index(self.pp(pid=pid), DATA, log=lambda m: print(m, flush=True)):
-                        self._indexes[pid] = semantic.ProfileIndex(self.pp(pid=pid))
+                    if stale:
+                        enc = semantic.get_encoder(DATA, log=say)
+                        if enc is not None:
+                            commit(semantic.line_index_writer(self.pp(pid=pid), enc, idx.mem, stop))
+                    else:
+                        semantic.build_index(self.pp(pid=pid), DATA, commit, log=say, stop=stop)
+                except semantic.Cancelled:
+                    say("Dữ liệu vừa đổi: bỏ lượt tính vector cũ")
                 finally:
-                    self._building.discard(pid)
+                    if self._building.get(pid) == gen:
+                        del self._building[pid]
             threading.Thread(target=bg, daemon=True).start()
         return idx
 
@@ -239,7 +280,7 @@ class App:
             self.s["active"] = "self"
             save_settings(self.s)
             log("Xong bước 1")
-        self.start("process", fn)
+        self.start("process", fn, "self")
 
     def do_clone(self, name):
         """Bản sao của một người từng nhắn với chủ máy: xử lý lại file với người đó làm 'TÔI', rồi up luôn."""
@@ -253,27 +294,33 @@ class App:
             log(f"Đang xử lý tin nhắn của {name}...")
             stats = self._build_profile(pid, name, log, dm_only=True)
             if stats["pairs"] < MIN_PAIRS:
-                self.delete_profile(pid)
+                self._drop_profile(pid)
                 raise RuntimeError(f"{name} chỉ có {stats['pairs']} cặp hỏi-đáp, cần ít nhất {MIN_PAIRS} để bắt chước")
-            self.s["active"] = pid
-            save_settings(self.s)
-            self._upload(log)
-        self.start("clone", fn)
+            save_settings(self.s)   # không tự đổi bản sao đang mở: người dùng có thể đang chat với bản sao khác
+            self._upload(log, pid)
+        self.start("clone", fn, pid)
 
     def delete_profile(self, pid, remote=False):
         """Xoá bản sao người khác: dữ liệu trên máy, và (remote=True) cả notebook trên NotebookLM."""
         if pid == "self" or pid not in self.s["profiles"]:
             raise RuntimeError("Không xoá được")
+        if self.task["running"] and self.task.get("pid") == pid:
+            raise RuntimeError("Bản sao này đang được xử lý, chờ xong rồi xoá")
         nb = self.s["profiles"][pid].get("notebook_id")
         if remote and nb:
             try:
                 self.nlm.delete_notebook(nb)
             except Exception as e:  # notebook đã bị xoá tay / hết cookie: vẫn xoá trên máy
                 traceback.print_exc()
+        self._drop_profile(pid)
+
+    def _drop_profile(self, pid):
         import shutil
+        self._drop_index(pid)
         shutil.rmtree(self.pp(pid=pid), ignore_errors=True)
         del self.s["profiles"][pid]
         self._retrievers.pop(pid, None)
+        self._retrievers.pop(pid + ":nudge", None)
         if self.s.get("active") == pid:
             self.s["active"] = "self"
         save_settings(self.s)
@@ -301,37 +348,53 @@ class App:
                 raise RuntimeError("Đăng nhập xong nhưng cookie không dùng được, thử lại")
             if acc != self.s.get("account"):  # đổi tài khoản -> notebook cũ nằm bên tài khoản kia
                 for p in self.s["profiles"].values():
-                    p.pop("notebook_id", None)
+                    for k in ("notebook_id", "pending", "files"):
+                        p.pop(k, None)
             self.s["account"] = acc
             save_settings(self.s)
             log(f"Đã đăng nhập: {acc}")
         self.start("login", fn)
 
-    def _upload(self, log):
-        if not os.path.exists(self.pp("pairs.jsonl")):
+    def _upload(self, log, pid):
+        if not os.path.exists(self.pp("pairs.jsonl", pid=pid)):
             raise RuntimeError("Chưa xử lý file Facebook (bước 1)")
         log("Đang dựng file nguồn...")
-        about = self.about_text() + "\n\n" + self.read("persona.md")
-        files = sources.build(self.pp("pairs.jsonl"), self.pp("sources"), about, self.name)
-        if os.path.exists(self.pp("hoso.md")):  # hồ sơ theo thời gian (nếu đã tạo) luôn đi kèm, tách theo giai đoạn
-            files += self._hoso_files(self.pid, self.read("hoso.md"))
+        prof = self.prof_of(pid)
+        about = self.about_text(pid) + "\n\n" + self.read("persona.md", pid=pid)
+        files = sources.build(self.pp("pairs.jsonl", pid=pid), self.pp("sources", pid=pid), about, self.name_of(pid))
+        if os.path.exists(self.pp("hoso.md", pid=pid)):  # hồ sơ theo thời gian (nếu đã tạo) luôn đi kèm, tách theo giai đoạn
+            files += self._hoso_files(pid, self._mask_hoso(pid))
         log(f"{len(files)} file, {sum(os.path.getsize(f) for f in files) / 1e6:.1f}MB. Đang up lên NotebookLM...")
-        prompt = self.prompt()
-        title = "MessClone" if self.pid == "self" else f"MessClone {self.pid}"
-        nb = self.nlm.setup(self.prof.get("notebook_id"), files, prompt, log, title=title)
-        self.prof.update(notebook_id=nb, uploaded_at=datetime.datetime.now().isoformat(timespec="seconds"),
-                         prompt_v=PROMPT_V)
+        title = "MessClone" if pid == "self" else f"MessClone {pid}"
+
+        def created(nb_id):   # ghi lại ngay: up lỗi giữa chừng thì lần sau dùng tiếp notebook này, không tạo cái mới
+            prof.update(notebook_id=nb_id, pending=True, files={})
+            save_settings(self.s)
+        nb = self.nlm.setup(prof.get("notebook_id"), files, self.prompt(pid), log, title=title,
+                            done=lambda: prof.setdefault("files", {}), on_created=created, on_file=lambda: save_settings(self.s))
+        prof.pop("pending", None)
+        prof.update(notebook_id=nb, uploaded_at=datetime.datetime.now().isoformat(timespec="seconds"), prompt_v=PROMPT_V)
         save_settings(self.s)
         log("Xong! Qua tab Chat để nói chuyện.")
 
-    def do_upload(self):
-        self.start("upload", self._upload)
+    def _forget_files(self, pid, prefix):
+        """File sắp bị thay trên notebook ngoài đường _upload -> lần cập nhật sau phải up lại."""
+        files = self.prof_of(pid).get("files") or {}
+        for k in [k for k in files if k.startswith(prefix)]:
+            del files[k]
+        save_settings(self.s)
+
+    def do_upload(self, pid=None):
+        pid = pid or self.pid
+        if pid not in self.s["profiles"]:
+            raise RuntimeError("Không có bản sao này")
+        self.start("upload", lambda log: self._upload(log, pid), pid)
 
     def do_about(self, text):
         os.makedirs(self.pp(), exist_ok=True)
         with open(self.pp("about.md"), "w", encoding="utf-8") as f:
             f.write(text)
-        nb = self.prof.get("notebook_id")
+        nb, pid = self.nb_of(self.pid), self.pid
         if nb and os.path.isdir(self.pp("sources")):
             path = self.pp("sources", "00_ve_toi.md")
             persona_md = self.read("persona.md")
@@ -340,25 +403,52 @@ class App:
                 with open(path, "w", encoding="utf-8") as f:
                     f.write(text + "\n\n" + persona_md)
                 log("Đang cập nhật lên notebook...")
+                self._forget_files(pid, "00_ve_toi")
                 self.nlm.update_about(nb, path)
                 log("Đã cập nhật")
-            self.start("about", fn)
+            self.start("about", fn, pid)
 
-    def prompt(self):
+    def prompt(self, pid=None):
         """Hướng dẫn riêng cho bản sao đang mở: số tin mỗi lượt, độ dài, xưng hô, và (với bản sao người khác) người đang nhắn."""
-        try:
-            stats = json.load(open(self.pp("stats.json"), encoding="utf-8"))
-        except (OSError, ValueError):
-            stats = {}
-        partner = None if self.pid == "self" else persona.first_name(self.s.get("owner"))
-        return persona_prompt(self.name, self.read("persona.md"), partner=partner,
+        pid = pid or self.pid
+        stats = self._stats(pid)
+        partner = None if pid == "self" else persona.first_name(self.s.get("owner"))
+        return persona_prompt(self.name_of(pid), self.read("persona.md", pid=pid), partner=partner,
                               behavior=stats.get("behavior"), stats=stats)
 
-    def _stats(self):
+    def _stats(self, pid=None):
         try:
-            return json.load(open(self.pp("stats.json"), encoding="utf-8"))
+            with open(self.pp("stats.json", pid=pid), encoding="utf-8") as f:
+                return json.load(f)
         except (OSError, ValueError):
             return {}
+
+    def _nicknames(self, pid):
+        """Biệt danh để ghi vào hồ sơ. Tên thật chỉ dùng cho người trong cuộc của bản sao (đã có sẵn trong hướng dẫn);
+        người khác thì thay bằng mã ẩn danh, và xoá tên họ nếu nằm ngay trong biệt danh."""
+        known = {self.s["profiles"].get(pid, {}).get("full")} | ({self.s.get("owner")} if pid != "self" else set())
+        out = []
+        for n in self._stats(pid).get("nicknames", []):
+            people, nick, res = (n["setter"], n["target"]), n["nick"], dict(n)
+            for role, full in zip(("setter", "target"), people):
+                res[role] = persona.first_name(full) if full in known else (n.get(role + "_alias") or "người kia")
+                if full not in known:
+                    for w in sorted(full.split(), key=len, reverse=True):
+                        if len(w) >= 2:
+                            nick = re.sub(r"\b" + re.escape(w) + r"\b", "[tên]", nick, flags=re.I)
+            out.append(dict(res, nick=nick))
+        return out
+
+    def _mask_hoso(self, pid):
+        """Hồ sơ viết bằng bản cũ có dòng biệt danh ghi tên thật của bạn bè -> dựng lại dòng đó trước khi up."""
+        text, tl = self.read("hoso.md", pid=pid), self._stats(pid).get("timeline")
+        if not text or not tl:
+            return text
+        new = hoso.replace_nicknames(text, self._nicknames(pid))
+        if new != text:
+            with open(self.pp("hoso.md", pid=pid), "w", encoding="utf-8") as f:
+                f.write(new)
+        return new
 
     def _hoso_plan(self, restart=False):
         """Hồ sơ cần viết những phần nào: phần đã viết tử tế (lần trước) thì giữ, chỉ hỏi phần thiếu."""
@@ -366,9 +456,8 @@ class App:
         tl = st_all.get("timeline")
         if not tl:
             return None
-        fn_ = persona.first_name
-        tl = dict(tl, _nicknames=[dict(n, setter=fn_(n["setter"]), target=fn_(n["target"])) for n in st_all.get("nicknames", [])])
-        partner = None if self.pid == "self" else fn_(self.s.get("owner"))
+        tl = dict(tl, _nicknames=self._nicknames(self.pid))
+        partner = None if self.pid == "self" else persona.first_name(self.s.get("owner"))
         ps = hoso.periods(tl)
         old = {"overview": None, "periods": {}} if restart else hoso.parse_existing(self.read("hoso.md"))
         meta = {} if restart else self.hoso_meta()
@@ -387,16 +476,17 @@ class App:
         plan = self._hoso_plan()
         return len(plan["jobs"]) if plan else 0
 
-    def hoso_meta(self):
+    def hoso_meta(self, pid=None):
         try:
-            return json.load(open(self.pp("hoso_meta.json"), encoding="utf-8"))
+            with open(self.pp("hoso_meta.json", pid=pid), encoding="utf-8") as f:
+                return json.load(f)
         except (OSError, ValueError):
             return {}
 
     def do_hoso(self, restart=False):
         """Hồ sơ theo thời gian (luôn mức chi tiết): số liệu trên máy -> NotebookLM viết phần còn thiếu ->
         tự kiểm chứng câu trích/ngày -> tách file theo giai đoạn. Hết lượt giữa chừng thì giữ phần đã viết, lần sau viết tiếp."""
-        nb = self.prof.get("notebook_id")
+        nb = self.nb_of(self.pid)
         if not nb:
             raise RuntimeError("Tạo bản sao (bước 3) trước đã")
         plan = self._hoso_plan(restart)
@@ -420,8 +510,15 @@ class App:
                 temp = hoso.build_digests(lines, need or ps[-1:], self.pp("tmp_digest", pid=pid), name)
             log(f"{len(ps)} giai đoạn; cần viết {len(jobs)} phần")
             self.nlm.last_error = ""
+            prof = self.prof_of(pid)
             try:
-                answers = self.nlm.ask_neutral(nb, [q for _, _, q in jobs], restore, log, temp_files=temp)
+                with self.chat_lock(pid):   # chờ câu chat đang dở trả lời xong rồi mới tắt chế độ đóng vai
+                    prof["prompt_v"] = None   # tắt app / rớt mạng giữa chừng: lượt chat sau tự cài lại hướng dẫn đóng vai
+                    save_settings(self.s)
+                    answers = self.nlm.ask_neutral(nb, [q for _, _, q in jobs], restore, log, temp_files=temp)
+                    if self.nlm.restored:
+                        prof["prompt_v"] = PROMPT_V
+                        save_settings(self.s)
             finally:
                 import shutil
                 shutil.rmtree(self.pp("tmp_digest", pid=pid), ignore_errors=True)
@@ -454,7 +551,7 @@ class App:
                 raise RuntimeError(f"Hết lượt chat giữa chừng: đã lưu phần viết được, còn thiếu {missing} phần. "
                                    "Mai bấm \"Viết tiếp\" để viết nốt (không tốn lại lượt cho phần đã có).")
             log("Xong hồ sơ")
-        self.start("hoso", fn)
+        self.start("hoso", fn, pid)
 
     def _hoso_files(self, pid, text):
         """Ghi hồ sơ tách theo giai đoạn vào thư mục nguồn -> danh sách file để up."""
@@ -476,45 +573,56 @@ class App:
             f.write(text)
         paths = self._hoso_files(pid, text)
         log(f"Đang up hồ sơ ({len(paths)} file) lên notebook...")
+        self._forget_files(pid, hoso.HOSO_PREFIX)
         self.nlm.replace_group(nb, hoso.HOSO_PREFIX, paths, log)
         save_settings(self.s)
 
     def save_hoso(self, text):
-        nb, pid = self.prof.get("notebook_id"), self.pid
+        nb, pid = self.nb_of(self.pid), self.pid
         if not nb:
             raise RuntimeError("Tạo bản sao (bước 3) trước đã")
-        self.start("hoso_save", lambda log: (self._save_hoso(pid, nb, text, log), log("Đã lưu hồ sơ")))
+        self.start("hoso_save", lambda log: (self._save_hoso(pid, nb, text, log), log("Đã lưu hồ sơ")), pid)
 
-    def behavior(self):
-        try:
-            return json.load(open(self.pp("stats.json"), encoding="utf-8")).get("behavior") or {}
-        except (OSError, ValueError):
-            return {}
+    def behavior(self, pid=None):
+        return self._stats(pid).get("behavior") or {}
 
-    def nudge_retriever(self):
-        key = self.pid + ":nudge"
+    def nudge_retriever(self, pid):
+        key = pid + ":nudge"
         if key not in self._retrievers:
-            path = self.pp("nudges.jsonl")
+            path = self.pp("nudges.jsonl", pid=pid)
             ps = [json.loads(l) for l in open(path, encoding="utf-8")] if os.path.exists(path) else []
             self._retrievers[key] = Retriever(ps) if ps else None
         return self._retrievers[key]
 
-    def chat(self, history, new_chat, memo="", kind="reply", allow_seen=False, idle_min=0, who="", told=()):
-        nb = self.prof.get("notebook_id")
+    def chat_lock(self, pid):
+        return self._chat_locks.setdefault(pid, threading.Lock())
+
+    def chat(self, history, new_chat, memo="", kind="reply", allow_seen=False, idle_min=0, who="", told=(), pid=None):
+        pid = pid or self.pid
+        with self.chat_lock(pid) if not self._writing_hoso(pid) else contextlib.nullcontext():
+            if self._writing_hoso(pid):   # notebook đang ở chế độ thường, hỏi lúc này sẽ ra giọng trợ lý
+                raise RuntimeError("Đang viết hồ sơ cho bản sao này, xong rồi mới chat được")
+            return self._chat(pid, history, new_chat, memo, kind, allow_seen, idle_min, who, told)
+
+    def _writing_hoso(self, pid):
+        return self.task["running"] and self.task["name"] == "hoso" and self.task.get("pid") == pid
+
+    def _chat(self, pid, history, new_chat, memo, kind, allow_seen, idle_min, who, told):
+        nb, prof = self.nb_of(pid), self.prof_of(pid) if pid in self.s["profiles"] else {}
         if not nb:
             raise RuntimeError("Bản sao này chưa up dữ liệu lên NotebookLM (bước 3)")
         if not history or (kind == "reply" and history[-1]["role"] != "user"):
             raise RuntimeError("Tin nhắn trống")
-        if self.prof.get("prompt_v") != PROMPT_V:  # bản cũ: cài lại persona
-            self.nlm.set_prompt(nb, self.prompt())
-            self.prof["prompt_v"] = PROMPT_V
+        if prof.get("prompt_v") != PROMPT_V:  # bản cũ: cài lại persona
+            self.nlm.set_prompt(nb, self.prompt(pid))
+            prof["prompt_v"] = PROMPT_V
             save_settings(self.s)
         recent = "\n".join(m["text"] for m in history[-6:])
-        bh = self.behavior()
-        laugh = self._stats().get("pct_lines_with_laugh", 15)
+        bh = self.behavior(pid)
+        laugh = self._stats(pid).get("pct_lines_with_laugh", 15)
         last_user = next((m["text"] for m in reversed(history) if m["role"] == "user"), "")
         n = pacing.target_lines(bh, last_user if kind == "reply" else "kể")  # số tin lượt này, theo phân bố thật + ngữ cảnh
-        idx, qvec = self.index(), None
+        idx, qvec = self.index(pid), None
         if idx.ok:   # vector nghĩa của chuyện đang nói: câu mới nhất của người kia + 1 câu ngay trước cho đủ ngữ cảnh
             enc = semantic.get_encoder(DATA, log=lambda m: None)
             if enc is not None:
@@ -531,14 +639,14 @@ class App:
         mems = idx.memories(qmem, k=3, exclude=set(told or ())) if qvec is not None else []
         last_told = idx.mem_by_id.get((told or [None])[-1]) if idx.ok and told else None
         if kind == "nudge":
-            nr = self.nudge_retriever()
+            nr = self.nudge_retriever(pid)
             examples, nudge_ex = [], (nr.search(recent + "\n" + memo, k=6) if nr else [])
         else:
-            r = self.retriever()
+            r = self.retriever(pid)
             examples, nudge_ex = (pacing.pick_examples(r.search(recent, k=14, qvec=qvec, index=idx), n) if r else []), []
-        out = self.nlm.reply(nb, self.name, history, examples, new_chat, memo, kind=kind, behavior=bh,
+        out = self.nlm.reply(nb, self.name_of(pid), history, examples, new_chat, memo, kind=kind, behavior=bh,
                              allow_seen=allow_seen, nudge_examples=nudge_ex, idle_min=idle_min,
-                             now=self.hoso_meta().get("now", ""), who=who[:200], target_lines=n, laugh_pct=laugh,
+                             now=self.hoso_meta(pid).get("now", ""), who=who[:200], target_lines=n, laugh_pct=laugh,
                              memories=mems, last_told=last_told)
         out["told"] = out.pop("ke", None)   # client nhớ đã kể chuyện nào trong cuộc chat này -> lượt sau không kể lại
         out["lines"] = pacing.tame(out.get("lines") or [], history, laugh)  # cười đúng tỉ lệ thật, bớt lặp từ mở đầu
@@ -659,7 +767,7 @@ def make_handler(app, port):
                 elif route == "/api/delete_profile":
                     app.delete_profile(body["pid"], remote=bool(body.get("remote")))
                 elif route == "/api/upload":
-                    app.do_upload()
+                    app.do_upload(body.get("pid") or None)
                 elif route == "/api/about":
                     app.do_about(body.get("text", ""))
                 elif route == "/api/chat":
@@ -668,7 +776,8 @@ def make_handler(app, port):
                                                     allow_seen=bool(body.get("allow_seen")),
                                                     idle_min=int(body.get("idle_min") or 0),
                                                     who=str(body.get("who") or ""),
-                                                    told=[str(x) for x in (body.get("told") or [])][-50:]))
+                                                    told=[str(x) for x in (body.get("told") or [])][-50:],
+                                                    pid=body.get("pid") or None))
                 else:
                     return self._send(404, {"error": "not found"})
                 self._send(200, {"ok": True})

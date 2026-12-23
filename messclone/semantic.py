@@ -55,6 +55,10 @@ def ensure_model(data_dir, log=print):
     return True
 
 
+class Cancelled(Exception):
+    """Dữ liệu của bản sao đã đổi trong lúc đang tính vector."""
+
+
 class Encoder:
     def __init__(self, data_dir):
         import onnxruntime as ort
@@ -68,11 +72,13 @@ class Encoder:
         self.sess = ort.InferenceSession(os.path.join(d, "model.onnx"), opts, providers=["CPUExecutionProvider"])
         self.inputs = {i.name for i in self.sess.get_inputs()}
 
-    def encode(self, texts, batch=64, log=None):
+    def encode(self, texts, batch=64, log=None, stop=None):
         """-> ma trận (n, 384) float16, mỗi dòng đã chuẩn hoá độ dài = 1 (tích vô hướng = cosine)."""
         out = np.zeros((len(texts), 384), dtype=np.float16)
         order = sorted(range(len(texts)), key=lambda i: len(texts[i]))  # gom câu cùng độ dài cho nhanh
         for s in range(0, len(order), batch):
+            if stop and stop():
+                raise Cancelled()
             idx = order[s:s + batch]
             enc = self.tok.encode_batch([texts[i] or " " for i in idx])
             ids = np.array([e.ids for e in enc], dtype=np.int64)
@@ -135,8 +141,9 @@ def build_memories(pairs):
     return mem
 
 
-def build_index(prof_dir, data_dir, log=print):
-    """Tính vector cho mọi cặp (theo tình huống) + kho kỷ niệm, lưu cạnh pairs.jsonl. -> True nếu xong."""
+def build_index(prof_dir, data_dir, commit, log=print, stop=None):
+    """Tính vector cho mọi cặp (theo tình huống) + kho kỷ niệm, lưu cạnh pairs.jsonl. -> True nếu xong.
+    commit(ghi): bên gọi quyết định có cho ghi không (dữ liệu đã đổi thì bỏ). stop(): True thì dừng tính."""
     import json
     from .retrieval import load_pairs
     enc = get_encoder(data_dir, log)
@@ -147,32 +154,39 @@ def build_index(prof_dir, data_dir, log=print):
     # cắt bớt thì tin cũ chỉ còn tìm theo chữ, hỏi chuyện xưa sẽ kém
     recent = pairs
     log(f"Đang tính vector nghĩa cho {len(recent):,} cặp hỏi đáp (chạy ngầm, chat vẫn dùng được trong lúc này)...")
-    E = enc.encode([_ctx_text(p) for p in recent], log=log)
-    np.save(os.path.join(prof_dir, "emb_ctx.npy"), E)
-    json.dump([p["id"] for p in recent], open(os.path.join(prof_dir, "emb_ids.json"), "w"))
+    E = enc.encode([_ctx_text(p) for p in recent], log=log, stop=stop)
     mem = build_memories(pairs)
     log(f"Kho kỷ niệm: {len(mem):,} lần kể chuyện / tâm sự dài; đang tính vector...")
-    M = enc.encode([" / ".join(m["text"]) for m in mem]) if mem else np.zeros((0, 384), np.float16)
-    np.save(os.path.join(prof_dir, "emb_mem.npy"), M)
-    with open(os.path.join(prof_dir, "memories.jsonl"), "w", encoding="utf-8") as f:
-        for m in mem:
-            f.write(json.dumps(m, ensure_ascii=False) + "\n")
-    build_line_index(prof_dir, enc, mem)
-    return True
+    M = enc.encode([" / ".join(m["text"]) for m in mem], stop=stop) if mem else np.zeros((0, 384), np.float16)
+    write_lines = line_index_writer(prof_dir, enc, mem, stop)
+
+    def write():
+        np.save(os.path.join(prof_dir, "emb_mem.npy"), M)
+        with open(os.path.join(prof_dir, "memories.jsonl"), "w", encoding="utf-8") as f:
+            for m in mem:
+                f.write(json.dumps(m, ensure_ascii=False) + "\n")
+        write_lines()
+        with open(os.path.join(prof_dir, "emb_ids.json"), "w") as f:
+            json.dump([p["id"] for p in recent], f)
+        np.save(os.path.join(prof_dir, "emb_ctx.npy"), E)   # ghi sau cùng: có file này nghĩa là chỉ mục đã đủ
+    return commit(write)
 
 
-def build_line_index(prof_dir, enc, mem):
+def line_index_writer(prof_dir, enc, mem, stop=None):
     """Vector của TỪNG CÂU có nội dung trong mỗi kỷ niệm: cả đoạn dài lấy trung bình thì nhoè ý, còn chấm theo câu khớp nhất
-    thì "bị bồ đá" bắt đúng đoạn có câu "tình đầu vấn vương" giữa một tràng chuyện khác."""
+    thì "bị bồ đá" bắt đúng đoạn có câu "tình đầu vấn vương" giữa một tràng chuyện khác. -> hàm ghi kết quả ra đĩa."""
     owner, lines = [], []
     for i, m in enumerate(mem):
         for l in m["text"]:
             if len(l.split()) >= 4:
                 owner.append(i)
                 lines.append(l)
-    L = enc.encode(lines) if lines else np.zeros((0, 384), np.float16)
-    np.save(os.path.join(prof_dir, "emb_mline.npy"), L)
-    np.save(os.path.join(prof_dir, "emb_mline_owner.npy"), np.array(owner, dtype=np.int32))
+    L = enc.encode(lines, stop=stop) if lines else np.zeros((0, 384), np.float16)
+
+    def write():
+        np.save(os.path.join(prof_dir, "emb_mline_owner.npy"), np.array(owner, dtype=np.int32))
+        np.save(os.path.join(prof_dir, "emb_mline.npy"), L)
+    return write
 
 
 class ProfileIndex:
